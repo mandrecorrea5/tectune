@@ -176,7 +176,7 @@ export class Player {
       this._lastStep = key;
       const row = focus.closest('.row') || focus;
       const top = row.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top + this.scroller.scrollTop;
-      this.scroller.scrollTo({ top: Math.max(0, top - this.scroller.clientHeight * 0.28), behavior: 'smooth' });
+      this.scroller.scrollTo({ top: Math.max(0, top - this.scroller.clientHeight * 0.28), behavior: forceScroll ? 'instant' : 'smooth' });
     }
   }
 

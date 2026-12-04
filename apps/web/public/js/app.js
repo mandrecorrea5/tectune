@@ -990,7 +990,19 @@ function placeArmed(e) {
   buzz();
   const s = curSong(); const items = lyricItems(s.lyrics); const it = items[lyrArmed]; if (!it) return false;
   const sg = parseSong(s.content);
-  const r = setBarLyric(s.content, b.dataset.id, sg, it.text);
+  // Loop: se o compasso já tem letra e toca mais de uma vez, adiciona como nova passada
+  const existingLyric = barLyric(sg, b.dataset.id);
+  const plays = barPlays(sg, b.dataset.id);
+  let r;
+  if (existingLyric && plays > 1) {
+    const passes = barLyricPasses(sg, b.dataset.id);
+    let nextPass = 2; // passada 1 é coberta pela letra principal
+    while (nextPass <= plays && passes[nextPass] != null) nextPass++;
+    if (nextPass > plays) { toast(`Todas as ${plays} passadas já têm letra`); return true; }
+    r = setBarLyricPass(s.content, b.dataset.id, sg, it.text, nextPass);
+  } else {
+    r = setBarLyric(s.content, b.dataset.id, sg, it.text);
+  }
   const next = armNext(lyrArmed, parseSong(r.text), items);
   lyrArmed = next;
   applyEdit({ text: r.text, id: b.dataset.id });
@@ -1069,6 +1081,26 @@ $('shBpm').addEventListener('change', () => {
 });
 $('shBpm').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('shBpm').blur(); } });
 $('shTime').addEventListener('change', () => editMeta('time', $('shTime').value));
+
+// Tom: clique no valor para digitar diretamente (suporta tons menores: Am, Bbm, F#m…)
+$('shKey').addEventListener('click', () => {
+  if (!isAdmin()) return;
+  const sg = song(); const cur = sg?.meta.key || '';
+  $('shKey').hidden = true;
+  const inp = $('shKeyIn'); inp.value = cur; inp.removeAttribute('hidden'); inp.select();
+});
+function commitKey() {
+  const inp = $('shKeyIn');
+  const v = inp.value.trim();
+  if (v && /^[A-G][#b]?(m(?!aj))?$/.test(v)) editMeta('key', v);
+  else if (v) { toast('Tom inválido. Exemplos: Am, Bbm, C#m, F, Bb'); }
+  inp.setAttribute('hidden', ''); $('shKey').hidden = false;
+}
+$('shKeyIn').addEventListener('blur', commitKey);
+$('shKeyIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  else if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
+});
 
 /* letra diferente em cada vez que o compasso toca */
 let passOpen = false;

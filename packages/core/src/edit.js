@@ -238,7 +238,7 @@ export function keyChords(key) {
   const flat = m[2] === 'b' || (m[2] !== '#' && (minor ? [2, 7, 0, 5, 10, 3].includes(ri) : [5, 10, 3, 8, 1].includes(ri)));
   const N = i => (flat ? FL : SH)[(ri + i) % 12];
   const deg = minor
-    ? [['i', 0, 'm'], ['III', 3, ''], ['iv', 5, 'm'], ['v', 7, 'm'], ['V', 7, ''], ['VI', 8, ''], ['VII', 10, '']]
+    ? [['i', 0, 'm'], ['ii°', 2, 'dim'], ['III', 3, ''], ['iv', 5, 'm'], ['v', 7, 'm'], ['VI', 8, ''], ['VII', 10, '']]
     : [['I', 0, ''], ['ii', 2, 'm'], ['iii', 4, 'm'], ['IV', 5, ''], ['V', 7, ''], ['V7', 7, '7'], ['vi', 9, 'm']];
   return deg.map(([d, i, q]) => ({ deg: d, chord: N(i) + q }));
 }
