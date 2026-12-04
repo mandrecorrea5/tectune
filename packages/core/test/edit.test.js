@@ -135,7 +135,7 @@ test('nova seção', () => {
 
 test('acordes do tom', () => {
   assert.deepEqual(keyChords('G').map(x => x.chord), ['G', 'Am', 'Bm', 'C', 'D', 'D7', 'Em']);
-  assert.deepEqual(keyChords('Bbm').map(x => x.chord), ['Bbm', 'Db', 'Ebm', 'Fm', 'F', 'Gb', 'Ab']);
+  assert.deepEqual(keyChords('Bbm').map(x => x.chord), ['Bbm', 'Cdim', 'Db', 'Ebm', 'Fm', 'Gb', 'Ab']);
   assert.deepEqual(keyChords('F#').map(x => x.chord).slice(0, 3), ['F#', 'G#m', 'A#m']);
   assert.deepEqual(keyChords(''), []);
   assert.deepEqual(usedChords(parseSong(SONG), ['G', 'C']).sort(), ['Am', 'D', 'D/F#', 'Em']);
