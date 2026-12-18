@@ -26,6 +26,9 @@
 - **App instalável (PWA)**: instala pela tela inicial do celular ou pelo navegador, abre em tela cheia e
   funciona sem internet com os shows já abertos (service worker em `public/sw.js`). No palco a tela não apaga.
   Quem instala pelo link do show abre direto no show.
+- **Show offline**: no navegador, o botão **Deixar offline** guarda no aparelho o show inteiro (cifras, letras,
+  ordem e dados). Ele abre sem internet, se atualiza quando o show salvo muda e aparece marcado no seletor de
+  shows; clicar no botão de novo permite remover a cópia do aparelho. O app mobile já guarda tudo no SQLite.
 - **Curva de energia**: o BPM de cada música na ordem do show, para montar a sequência
 - **Contas e bandas**: cadastro e login, convites, admins editam e membros acompanham
 - **Show ao vivo**: quem conduz dá o play e todos os aparelhos (inclusive quem entrou pelo link) seguem no mesmo

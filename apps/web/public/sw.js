@@ -3,10 +3,10 @@
 // - Fontes, bibliotecas e ícones: cache primeiro (quase nunca mudam).
 // - API: só leituras do repertório, rede primeiro; sem conexão, a última resposta guardada.
 //   Separado por banda (x-band) e apagado ao sair da conta.
-const VERSION = 'v1';
-const SHELL = `tectune-shell-${VERSION}`, STATIC = `tectune-static-${VERSION}`, API = 'tectune-api';
+const VERSION = 'v2';
+const SHELL = `tectune-shell-${VERSION}`, STATIC = `tectune-static-${VERSION}`, API = 'tectune-api', OFFLINE = 'tectune-offline-v1';
 const SHELL_FILES = [
-  '/', '/css/app.css', '/js/app.js', '/js/cifra.js', '/js/player.js', '/js/live.js',
+  '/', '/css/app.css', '/js/app.js', '/js/cifra.js', '/js/player.js', '/js/live.js', '/js/offline.js',
   '/core/index.js', '/core/staff.js', '/core/edit.js', '/manifest.webmanifest', '/favicon.png',
 ];
 const STATIC_FILES = ['/vendor/jspdf.umd.min.js', '/vendor/qrcode.js', '/vendor/fonts/fonts.css', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
@@ -23,7 +23,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    const keep = new Set([SHELL, STATIC, API]);
+    const keep = new Set([SHELL, STATIC, API, OFFLINE]);
     for (const k of await caches.keys()) if (!keep.has(k)) await caches.delete(k);
     await self.clients.claim();
   })());
@@ -31,7 +31,7 @@ self.addEventListener('activate', e => {
 
 // o app avisa quando a pessoa sai da conta: os dados guardados da API vão embora
 self.addEventListener('message', e => {
-  if (e.data?.t === 'logout') e.waitUntil(caches.delete(API));
+  if (e.data?.t === 'logout') e.waitUntil(Promise.all([caches.delete(API), caches.delete(OFFLINE)]));
 });
 
 const offlineJson = () => new Response(JSON.stringify({ error: 'Sem conexão com a internet' }), { status: 503, headers: { 'content-type': 'application/json' } });

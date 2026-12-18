@@ -95,6 +95,9 @@ body[data-view="song"] #vSong{display:flex}
 .showmeta .okc{color:var(--ok);font-weight:600}
 .showmeta .warnc{color:var(--warn);font-weight:600}
 .showacts{display:flex;flex-wrap:wrap;gap:8px}
+.offlinebtn.on{border-color:var(--ok);color:var(--ok);background:var(--okBg)}
+.offlinebtn.on:hover:not(:disabled){border-color:var(--ok);background:#154F43}
+.offlinebtn.armed{border-color:var(--danger);color:var(--danger);background:var(--dangerBg)}
 .showgrid{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .showmain{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .showside{flex:1 1 340px;max-width:420px;display:flex;flex-direction:column;gap:14px}
@@ -647,6 +650,8 @@ dialog.sheet{width:min(420px,94vw)}
 .acctlist button>svg{width:22px;height:22px;color:var(--accent2)}
 .acctlist span{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:700;min-width:0}
 .acctlist small{font-size:12.5px;font-weight:500;color:var(--muted)}
+.acctlist #menuOffline.on>svg{color:var(--ok)}
+.acctlist #menuOffline.on>span{color:var(--ok)}
 .logout{width:100%;height:52px;border-radius:12px;font-size:15.5px;font-weight:800;color:var(--danger);border:1.5px solid #6A2E2E;background:var(--dangerBg)}
 .logout:hover:not(:disabled){background:#4A1C1C;border-color:var(--danger)}
 .danger-zone{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}

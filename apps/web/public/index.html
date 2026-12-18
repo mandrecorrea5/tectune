@@ -42,6 +42,7 @@
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10M4 21h7"/></symbol>
   <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4M5 20h14"/></symbol>
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
 </svg>
 
@@ -81,12 +82,13 @@
     <header class="showhead">
       <div class="showtitle">
         <p class="eyebrow" id="slWhen"></p>
-        <div class="titlerow"><h1 id="slTitle">—</h1><button type="button" id="showMore" class="iconbtn ghostline phone-only member-only" aria-label="Mais ações do show"><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
+        <div class="titlerow"><h1 id="slTitle">—</h1><button type="button" id="showMore" class="iconbtn ghostline phone-only" aria-label="Mais ações do show"><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
         <p class="showmeta" id="slMeta"></p>
       </div>
       <div class="showacts">
         <button type="button" id="btnPdfAll"><svg aria-hidden="true"><use href="#i-print"/></svg>PDF do show</button>
         <button type="button" id="btnPdfSetlist">Folha do setlist</button>
+        <button type="button" id="btnOffline" class="offlinebtn" title="Salvar este show no aparelho para abrir sem internet"><svg aria-hidden="true"><use href="#i-offline"/></svg><span>Deixar offline</span></button>
         <button type="button" id="songLib" class="admin-only">Da biblioteca</button>
         <button type="button" id="songNew" class="light admin-only"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nova música</button>
       </div>
@@ -571,6 +573,7 @@
     <button type="button" data-proxy="songLib" class="admin-only"><svg aria-hidden="true"><use href="#i-music"/></svg><span>Trazer da biblioteca<small>Músicas que você já cifrou</small></span></button>
     <button type="button" data-proxy="btnPdfAll"><svg aria-hidden="true"><use href="#i-print"/></svg><span>PDF do show<small>Capa com a ordem + uma página por música</small></span></button>
     <button type="button" data-proxy="btnPdfSetlist"><svg aria-hidden="true"><use href="#i-list"/></svg><span>Folha do setlist<small>Só a lista de músicas, para o palco</small></span></button>
+    <button type="button" id="menuOffline" data-proxy="btnOffline" aria-pressed="false"><svg aria-hidden="true"><use href="#i-offline"/></svg><span id="menuOfflineText">Deixar offline<small>Abrir mesmo sem internet</small></span></button>
     <button type="button" data-proxy="slEdit" class="admin-only"><svg aria-hidden="true"><use href="#i-text"/></svg><span>Editar show<small>Nome, data, local e observações</small></span></button>
     <button type="button" data-proxy="slNew" class="admin-only"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>Novo show</span></button>
   </div>

@@ -1,6 +1,7 @@
 import { parseSong, transposeText, sheetHTML, lyricsHTML, buildPdf, resolveScale, validateSong, esc, fmtDate, norm, viewOf } from './cifra.js';
 import { Player } from './player.js';
 import { Live } from './live.js';
+import { offlineIsSaved, offlineList, offlineLoad, offlineSave, offlineRemove, offlineClearAll, offlineSession, offlineSaveSession } from './offline.js';
 import {
   COVER_STEPS, COVER_OPTS, coverOpts, flowStaff, buildTimeline, barSeconds, parseBpm, sectionLengths,
   keyChords, usedChords, setBarChords, addBarChord, insertBarAfter, appendBar, deleteBar, toggleRepeatStart, toggleRepeatEnd,
@@ -44,6 +45,7 @@ async function api(method, url, body) {
   return j;
 }
 function setToken(t) { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+const offlineScope = () => (GUEST ? 'link:' + GUEST : 'band:' + (bandId || ''));
 
 /* ---------------- estado ---------------- */
 let setlists = [];   // resumo de todas as setlists
@@ -144,28 +146,56 @@ function slLabel(s) { return s.name + (s.event_date ? ` — ${fmtDate(s.event_da
 
 function renderSelect() {
   const sel = $('slSelect');
+  const scope = offlineScope();
   sel.innerHTML = setlists.length
-    ? setlists.map(s => `<option value="${s.id}">${esc(slLabel(s))}</option>`).join('')
+    ? setlists.map(s => `<option value="${s.id}">${esc(slLabel(s))}${offlineIsSaved(scope, s.id) ? ' · offline' : ''}</option>`).join('')
     : '<option value="">Nenhum show</option>';
   if (sl) sel.value = sl.id;
 }
 
 async function loadSetlists(selectId) {
-  setlists = await api('GET', '/setlists');
+  const scope = offlineScope();
+  const saved = offlineList(scope);
+  try {
+    setlists = await api('GET', '/setlists');
+    if (!navigator.onLine && saved.length) setlists = saved; // sem rede: só o que foi salvo para abrir offline
+  } catch (err) {
+    if (!saved.length) throw err;
+    setlists = saved;
+    toast('Sem internet: mostrando os shows salvos no aparelho', 4000);
+  }
   renderSelect();
   let id = selectId;
   if (!id) { try { id = localStorage.getItem(LAST_KEY); } catch (e) {} }
+  if (!navigator.onLine && saved.length) {
+    const savedIds = new Set(saved.map(s => s.id));
+    if (!savedIds.has(id)) id = saved[0].id;
+  }
   if (!setlists.some(s => s.id === id)) id = setlists[0]?.id;
   if (id) await openSetlist(id);
   else { sl = null; cur = -1; renderAll(); }
 }
 
 async function openSetlist(id) {
-  await flush();
-  sl = await api('GET', '/setlists/' + id);
+  const scope = offlineScope();
+  if (navigator.onLine) await flush();
+  let data = null;
+  if (!navigator.onLine) data = await offlineLoad(scope, id);
+  if (!data) {
+    try { data = await api('GET', '/setlists/' + id); }
+    catch (err) {
+      if (!navigator.onLine || !err.status || err.status >= 500) data = await offlineLoad(scope, id);
+      if (!data) {
+        if (!navigator.onLine) throw new Error('Sem internet: este show não foi salvo no aparelho');
+        throw err;
+      }
+    }
+  }
+  sl = data;
   cur = sl.songs.length ? 0 : -1; selBar = null;
   try { localStorage.setItem(LAST_KEY, id); } catch (e) {}
   if (live.role !== 'off' && live.room !== sl.id) live.set({ role: 'off' });
+  if (navigator.onLine && offlineIsSaved(scope, sl.id)) offlineSave(scope, sl).catch(() => {});
   renderSelect(); renderAll();
 }
 
@@ -173,7 +203,67 @@ function syncSummary() {
   const s = setlists.find(x => x.id === sl?.id);
   if (s) Object.assign(s, { name: sl.name, event_date: sl.event_date, venue: sl.venue, cols: sl.cols, song_count: sl.songs.length });
   renderSelect();
+  scheduleOfflineSnapshot();
 }
+
+/* ---------------- show disponível offline ---------------- */
+// A cópia offline é um retrato do show (dados + cifras + letras) guardado no aparelho.
+// Ela é atualizada sozinha quando o show salvo muda; o botão também permite remover.
+let offlineSnapTimer = 0;
+function scheduleOfflineSnapshot() {
+  if (!sl || !offlineIsSaved(offlineScope(), sl.id)) return;
+  clearTimeout(offlineSnapTimer);
+  offlineSnapTimer = setTimeout(() => {
+    if (!sl || !offlineIsSaved(offlineScope(), sl.id)) return;
+    offlineSave(offlineScope(), sl).catch(() => {});
+  }, 650);
+}
+let offlineBusy = false, offlineArmed = false, offlineArmTimer = 0;
+function renderOffline() {
+  const btn = $('btnOffline');
+  if (!btn) return;
+  const scope = offlineScope();
+  const saved = !!sl && offlineIsSaved(scope, sl.id);
+  btn.disabled = !sl || offlineBusy;
+  btn.classList.toggle('on', saved && !offlineArmed);
+  btn.classList.toggle('armed', saved && offlineArmed);
+  btn.setAttribute('aria-pressed', String(saved));
+  let html, title;
+  if (offlineBusy) { html = '<svg aria-hidden="true"><use href="#i-offline"/></svg><span>Salvando…</span>'; title = 'Salvando o show no aparelho'; }
+  else if (saved && offlineArmed) { html = '<svg aria-hidden="true"><use href="#i-x"/></svg><span>Remover offline?</span>'; title = 'Clique de novo para tirar este show do aparelho'; }
+  else if (saved) { html = '<svg aria-hidden="true"><use href="#i-check"/></svg><span>Disponível offline</span>'; title = 'Salvo no aparelho. Clique para remover do offline'; }
+  else { html = '<svg aria-hidden="true"><use href="#i-offline"/></svg><span>Deixar offline</span>'; title = 'Salvar este show no aparelho para abrir sem internet'; }
+  btn.innerHTML = html; btn.title = title;
+  const menu = $('menuOffline'), menuText = $('menuOfflineText');
+  if (menu) { menu.classList.toggle('on', saved); menu.setAttribute('aria-pressed', String(saved)); }
+  if (menuText) menuText.innerHTML = saved ? 'Disponível offline<small>Clique para remover do aparelho</small>' : 'Deixar offline<small>Abrir mesmo sem internet</small>';
+}
+$('btnOffline').onclick = async () => {
+  if (!sl || offlineBusy) return;
+  const scope = offlineScope(), id = sl.id;
+  const saved = offlineIsSaved(scope, id);
+  if (saved && !offlineArmed) {
+    offlineArmed = true; renderOffline();
+    clearTimeout(offlineArmTimer); offlineArmTimer = setTimeout(() => { offlineArmed = false; renderOffline(); }, 3500);
+    return;
+  }
+  offlineArmed = false; clearTimeout(offlineArmTimer);
+  offlineBusy = true; renderOffline();
+  try {
+    if (saved) {
+      await offlineRemove(scope, id);
+      toast('Show removido do offline');
+    } else {
+      await offlineSave(scope, sl);
+      if (!GUEST && me) offlineSaveSession({ token, me });
+      if ('serviceWorker' in navigator) {
+        await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+      }
+      toast('Show disponível offline — abra sem internet quando quiser');
+    }
+  } catch (err) { toast('Não consegui ' + (saved ? 'remover o offline' : 'salvar offline') + ': ' + err.message, 4500); }
+  finally { offlineBusy = false; renderOffline(); renderSelect(); }
+};
 
 $('slSelect').addEventListener('change', e => { if (e.target.value) openSetlist(e.target.value).catch(err => toast(err.message)); });
 
@@ -207,6 +297,7 @@ $('formSetlist').addEventListener('submit', async e => {
       const upd = await api('PATCH', '/setlists/' + sl.id, body);
       await flush();
       sl = upd; if (cur >= sl.songs.length) cur = sl.songs.length - 1;
+      scheduleOfflineSnapshot();
       $('dlgSetlist').close();
       setlists = await api('GET', '/setlists'); renderSelect(); renderAll();
       toast('Show atualizado');
@@ -217,7 +308,9 @@ $('slDelete').onclick = async () => {
   const b = $('slDelete');
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmar exclusão'; return; }
   try {
-    await api('DELETE', '/setlists/' + sl.id);
+    const id = sl.id, scope = offlineScope();
+    await api('DELETE', '/setlists/' + id);
+    await offlineRemove(scope, id);
     $('dlgSetlist').close();
     try { localStorage.removeItem(LAST_KEY); } catch (e) {}
     sl = null;
@@ -262,7 +355,7 @@ function renderShow() {
   ['btnPdfAll', 'btnPdfSetlist'].forEach(id => { $(id).disabled = !sl || !sl.songs.length; });
   ['songNew', 'songLib', 'slEdit'].forEach(id => { $(id).disabled = !sl; });
   $('goLive').disabled = $('goFollow').disabled = !sl || !sl.songs.length;
-  renderList(); renderCurve(); renderShare(); renderBand();
+  renderList(); renderCurve(); renderShare(); renderBand(); renderOffline();
 }
 function longDate(d) {
   if (!d) return '';
@@ -1396,6 +1489,7 @@ function renderAll() {
 function setContent(v) {
   const s = curSong(); if (!s) return;
   sl.songs.forEach(x => { if (x.id === s.id) x.content = v; });
+  scheduleOfflineSnapshot();
   if (isAdmin()) { pending.set(s.id, v); scheduleSave(); }
 }
 $('text').addEventListener('input', () => {
@@ -1446,6 +1540,7 @@ $('scale').addEventListener('change', async () => {
   const v = +$('scale').value;
   sl.songs.forEach(x => { if (x.id === s.id) x.font_scale = v; });
   renderPreview();
+  scheduleOfflineSnapshot();
   if (!isAdmin()) return;
   try { await api('PUT', '/songs/' + s.id, { font_scale: v }); }
   catch (err) { toast('Não consegui salvar o tamanho: ' + err.message); }
@@ -1660,6 +1755,7 @@ async function logout() {
   try { await api('POST', '/auth/logout'); } catch (e) { /* já saiu */ }
   setToken(null); me = null; live.set({ role: 'off' }); $('dlgBand').close(); $('dlgAccount').close();
   navigator.serviceWorker?.controller?.postMessage({ t: 'logout' }); // apaga o repertório guardado para uso offline
+  await offlineClearAll();
   setlists = []; sl = null; cur = -1; showAuth();
 }
 $('logoutBtn').onclick = logout;
@@ -1700,6 +1796,8 @@ async function enterBand() {
   live.set({ role: 'off' }); renderLive();
   bandInfo = null; loadBandInfo();
   await loadSetlists();
+  const sess = offlineSession();
+  if (sess && sess.token === token && me) offlineSaveSession({ token, me });
   updateStatus();
   maybeTour();
 }
@@ -1818,9 +1916,17 @@ async function startGuest() {
   try {
     sl = await api('GET', '/public/shows/' + GUEST);
   } catch (err) {
-    $('joinScreen').hidden = false; $('joinForm').querySelectorAll('fieldset, .field, button[type=submit], .joincard').forEach(el => { el.hidden = true; });
-    $('joinWho').textContent = err.status === 404 ? 'Este link não existe mais ou foi desligado. Peça um link novo para quem montou o show.' : 'Não consegui abrir o show. Confira a internet e tente de novo.';
-    return;
+    let hit = null;
+    if (!navigator.onLine || !err.status || err.status >= 500) {
+      const saved = offlineList(offlineScope());
+      if (saved.length) hit = await offlineLoad(offlineScope(), saved[0].id);
+    }
+    if (!hit) {
+      $('joinScreen').hidden = false; $('joinForm').querySelectorAll('fieldset, .field, button[type=submit], .joincard').forEach(el => { el.hidden = true; });
+      $('joinWho').textContent = err.status === 404 ? 'Este link não existe mais ou foi desligado. Peça um link novo para quem montou o show.' : 'Não consegui abrir o show. Confira a internet e tente de novo.';
+      return;
+    }
+    sl = hit;
   }
   sl.share_token = GUEST; setlists = [sl]; cur = sl.songs.length ? 0 : -1;
   renderSelect();
@@ -1908,7 +2014,7 @@ $('installDismiss').onclick = () => { try { localStorage.setItem(INSTALL_KEY, '1
 renderInstall();
 // sem internet: continua mostrando o que já foi aberto; as alterações esperam a conexão voltar
 addEventListener('online', () => { updateStatus(); toast('Conexão de volta'); if (pending.size) flush(); });
-addEventListener('offline', () => { updateStatus(); toast('Sem internet: os shows já abertos continuam aqui'); });
+addEventListener('offline', () => { updateStatus(); toast('Sem internet: os shows salvos no aparelho continuam aqui'); });
 // tela acesa durante o palco (Screen Wake Lock)
 let wakeLock = null;
 async function keepAwake(on) {
@@ -1970,7 +2076,13 @@ async function start() {
   if (GUEST) return startGuest();
   if (confirmToken) { const t = confirmToken; confirmToken = null; return confirmFromLink(t); }
   if (!token) { showAuth(); return; }
-  me = await api('GET', '/me');
+  try { me = await api('GET', '/me'); }
+  catch (err) {
+    const saved = offlineSession();
+    if (!saved || saved.token !== token || (err.status && err.status < 500)) throw err;
+    me = saved.me;
+    toast('Sem internet: abrindo o repertório salvo no aparelho', 4000);
+  }
   await enterBand();
 }
 go('show');
