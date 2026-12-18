@@ -2,11 +2,11 @@
 // Visões: Músico (cifra) ou Cantor (só a letra). Ao vivo: o diretor musical dá o play e
 // os aparelhos da banda que estão "seguindo" rolam junto. Para sair é preciso confirmar.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { songCols, parseSong, buildTimeline, barSeconds, pulseInfo, parseBpm, transposeText, viewOf, lyricEvents } from '@tectune/core';
+import { songCols, parseSong, buildTimeline, barSeconds, pulseInfo, parseBpm, transposeText, viewOf, lyricEvents, nextSectionStep } from '@tectune/core';
 import { useData } from '../lib/store';
 import { getDb, kvGet, kvSet } from '../lib/db';
 import { useLive } from '../lib/live';
@@ -80,6 +80,7 @@ export default function Show() {
   const barSecRef = useRef(barSec);
   const cursorRef = useRef(0);
   const pendingRemote = useRef(null);
+  const pulseAnim = useRef(new Animated.Value(1)).current; // bola do BPM batendo a cada tempo
 
   // layout (para rolar até a linha atual)
   const scrollRef = useRef(null);
@@ -216,6 +217,25 @@ export default function Show() {
   }, [live2, mode, step, occ, timeline]);
   const curEvent = currentEvent(events, live2 || mode === 'done' ? step : mode === 'count' ? cursor : -1);
 
+  // pulso visual do BPM: bate uma vez por tempo, acompanhando o relógio do play
+  const beatNow = mode === 'playing' ? Math.min(pulse.pulses - 1, Math.max(0, Math.floor((pos - step) * pulse.pulses))) : -1;
+  const pulseKey = mode === 'count' ? `c${countBeat}` : mode === 'playing' ? `${step}:${beatNow}` : '';
+  const pulseActive = mode === 'playing' || mode === 'count';
+  useEffect(() => {
+    if (!pulseKey) { pulseAnim.stopAnimation(); pulseAnim.setValue(1); return; }
+    const beatMs = (barSecRef.current / Math.max(1, pulse.pulses)) * 1000;
+    pulseAnim.stopAnimation();
+    pulseAnim.setValue(1.7);
+    Animated.timing(pulseAnim, { toValue: 1, duration: Math.max(90, Math.min(220, beatMs * 0.7)), useNativeDriver: true }).start();
+  }, [pulseKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // contagem regressiva no último compasso antes da próxima seção/passada
+  const countBeats = Math.max(1, meter.beats || pulse.pulses); // segue o numerador do compasso (6/8 conta 6, 2/2 conta 2…)
+  const nextStep = (mode === 'playing' || mode === 'paused') ? nextSectionStep(timeline, step) : null;
+  const inLastBar = nextStep != null;
+  const nextSectionName = inLastBar ? (parsed.sections[timeline[nextStep].sec]?.name || 'Próxima estrofe') : '';
+  const remainingBeats = inLastBar ? Math.max(1, countBeats - Math.min(countBeats - 1, Math.floor((pos - step) * countBeats))) : 0;
+
   // rolagem automática: mantém a linha atual a ~28% do topo
   const focusId = activeId || cursorId;
   useEffect(() => {
@@ -315,6 +335,15 @@ export default function Show() {
         </View>
       )}
 
+      {inLastBar && (
+        <View style={st.cueWrap} pointerEvents="none">
+          <Text style={st.cueH}>último compasso</Text>
+          <Text style={st.cueNext} numberOfLines={1}>Próxima {nextSectionName}</Text>
+          <Text style={st.cueNum}>{remainingBeats}</Text>
+          <Text style={st.cueSub}>{remainingBeats === 1 ? 'tempo' : 'tempos'}</Text>
+        </View>
+      )}
+
       {mode === 'done' && !following && (
         <View style={st.done}>
           <Text style={st.doneT}>Fim da música</Text>
@@ -351,7 +380,14 @@ export default function Show() {
           <View style={st.tempo}>
             <Ctl label="−" onPress={() => setRateIdx(r => Math.max(0, r - 1))} small />
             <Pressable onLongPress={() => setRateIdx(RATES.indexOf(1))} style={st.tempoBox}>
-              <Text style={st.tempoT}>{pulse.symbol} = {shownBpm}</Text>
+              <View style={st.tempoLine}>
+                <Animated.View style={[st.pulseDot, {
+                  backgroundColor: pulseActive ? C.accent : mode === 'paused' ? C.warn : C.muted,
+                  opacity: pulseActive || mode === 'paused' ? 1 : 0.35,
+                  transform: [{ scale: pulseAnim }],
+                }]} />
+                <Text style={st.tempoT}>{pulse.symbol} = {shownBpm}</Text>
+              </View>
               <Text style={st.tempoS}>{songBpm ? `${Math.round(rate * 100)}%` : 'sem BPM na cifra'}</Text>
             </Pressable>
             <Ctl label="+" onPress={() => setRateIdx(r => Math.min(RATES.length - 1, r + 1))} small />
@@ -449,6 +485,11 @@ const st = StyleSheet.create({
   countWrap: { position: 'absolute', top: '30%', left: 0, right: 0, alignItems: 'center' },
   count: { fontSize: 120, fontWeight: '900', color: C.accent, opacity: 0.9 },
   countL: { fontSize: 14, color: C.muted, fontWeight: '700' },
+  cueWrap: { position: 'absolute', top: 62, right: 12, minWidth: 108, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 2, borderColor: C.accent, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, elevation: 8 },
+  cueH: { fontSize: 9.5, fontWeight: '800', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  cueNext: { maxWidth: 170, fontSize: 12, fontWeight: '800', color: C.ink },
+  cueNum: { fontSize: 46, fontWeight: '900', color: C.accent, lineHeight: 48 },
+  cueSub: { fontSize: 10.5, fontWeight: '700', color: C.muted },
   done: { position: 'absolute', left: 16, right: 16, bottom: 140, backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 10, alignItems: 'center', borderWidth: 1, borderColor: C.line, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, elevation: 6 },
   doneT: { fontSize: 15, fontWeight: '800', color: C.ink },
   bar: { backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 10, paddingTop: 6 },
@@ -466,6 +507,8 @@ const st = StyleSheet.create({
   ctlT: { fontSize: 20, color: C.ink, fontWeight: '800' },
   tempo: { flexDirection: 'row', alignItems: 'center' },
   tempoBox: { alignItems: 'center', minWidth: 78 },
+  tempoLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pulseDot: { width: 9, height: 9, borderRadius: 5 },
   tempoT: { fontSize: 16, fontWeight: '800', color: C.ink },
   tempoS: { fontSize: 11, color: C.muted, fontWeight: '600' },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(28,25,23,0.45)', justifyContent: 'center', padding: 18 },

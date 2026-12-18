@@ -9,6 +9,9 @@
 - **PDF**: da música aberta ou do show completo (capa com a ordem das músicas + uma página por música)
 - **Play com rolagem automática** (web e app): contagem de 1 compasso, compasso atual destacado com barra de progresso,
   compassos tocados apagados e rolagem no andamento do `bpm:` (seguindo `x2`, ritornelos e casas 1/2).
+  No palco, um ponto pulsa a cada tempo do BPM e o último compasso de cada seção mostra a contagem regressiva
+  seguindo o numerador do compasso (2/2 conta 2, 1; 3/4 conta 3, 2, 1; 6/8 conta 6…1) antes da próxima estrofe;
+  na visão do cantor, a introdução vira um bloco destacado com a hora de a voz entrar.
   Clique num compasso para começar dali; `−`/`+` ajustam o andamento (clique no valor volta a 100%).
   **⛶ Palco** deixa só a grade em tela cheia. Atalhos: **espaço** tocar/pausar, **← →** (ou PageUp/PageDown,
   como os pedais Bluetooth) música anterior/próxima, **Esc** sai do palco.

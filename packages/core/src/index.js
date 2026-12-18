@@ -343,6 +343,15 @@ export function buildTimeline(song) {
   return steps;
 }
 
+/**
+ * Se o passo atual é o último compasso de uma seção/passada antes da próxima,
+ * devolve o passo seguinte (para a contagem regressiva); senão, null.
+ */
+export function nextSectionStep(timeline, step) {
+  const a = timeline?.[step], b = timeline?.[step + 1];
+  return a && b && (a.sec !== b.sec || a.pass !== b.pass) ? step + 1 : null;
+}
+
 /* ---------------- compasso em duas linhas ---------------- */
 /**
  * Quando o compasso tem mais de 2 acordes, divide em duas linhas (1ª metade dos tempos em cima,
@@ -424,9 +433,14 @@ export function flowStaff(widths, W, { lastFill = 0.72 } = {}) {
 }
 
 /* ---------- letra no roteiro (visão do cantor) ---------- */
+/** A seção é uma introdução? (Intro, Introdução, Abertura…) */
+export function isIntroSection(sec) {
+  return /^(intro|introdu|abertura)/.test(norm(typeof sec === 'string' ? sec : sec?.name || ''));
+}
+
 /**
  * Percorre o roteiro tocado e devolve o que o cantor lê, na ordem: cabeçalho de cada seção
- * ({ kind:'sec', k, name, bars, lines }) e cada linha da letra ({ kind:'line', k, text }),
+ * ({ kind:'sec', k, name, bars, lines, intro }) e cada linha da letra ({ kind:'line', k, text }),
  * onde k = passo do roteiro em que a seção/linha começa. Refrão repetido aparece de novo.
  */
 export function lyricEvents(song, timeline) {
@@ -434,7 +448,7 @@ export function lyricEvents(song, timeline) {
   timeline.forEach((st, k) => {
     const sec = song.sections[st.sec];
     if (!prev || prev.sec !== st.sec || prev.pass !== st.pass) {
-      head = { kind: 'sec', k, name: sec.name || '', bars: 0, lines: 0 };
+      head = { kind: 'sec', k, name: sec.name || '', bars: 0, lines: 0, intro: isIntroSection(sec) };
       out.push(head);
     }
     head.bars++;

@@ -205,6 +205,7 @@
             <button type="button" id="svMusico">Acordes</button><button type="button" id="svCantor">Letra</button>
           </span>
           <button type="button" id="liveBtn" class="livebtn" title="Show ao vivo"><i></i><span>Ao vivo</span></button>
+          <span class="pbpm" id="pPulse" title="Pulso do andamento"><i aria-hidden="true"></i><b id="pPulseBpm">—</b><small>BPM</small></span>
         </div>
         <div class="pctl palco-only-flex" id="pctl">
           <button type="button" id="pPrev" class="iconbtn" title="Música anterior (←)" aria-label="Música anterior"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
@@ -256,6 +257,12 @@
           </details>
         </div>
         <div id="pCount" class="pcount" hidden><b>1</b><small>contagem</small></div>
+        <div id="pCue" class="pcue palco-only-flex" hidden aria-hidden="true">
+          <small class="pcue-h">último compasso</small>
+          <span class="pcue-l">Próxima <b id="pCueNext"></b></span>
+          <b class="pcue-n" id="pCueNum">4</b>
+          <small id="pCueSub">tempos</small>
+        </div>
         <div id="pDone" class="pdone" hidden><span>Fim da música</span><button type="button" id="pDoneNext" class="accent">Próxima ▶</button></div>
       </main>
 

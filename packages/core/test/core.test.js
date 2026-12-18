@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSong, validateSong, buildTimeline, barSeconds, pulseInfo, parseBpm, meterOf, transposeText } from '../src/index.js';
+import { parseSong, validateSong, buildTimeline, barSeconds, pulseInfo, parseBpm, meterOf, transposeText, nextSectionStep, lyricEvents } from '../src/index.js';
 
 const order = song => buildTimeline(parseSong(song)).map(s => s.id);
 
@@ -89,4 +89,28 @@ test('casa que ocupa dois compassos até o :|', () => {
 test('aviso de casa que nunca toca', () => {
   const issues = validateSong('[X]\n|: A | 1. B :| 3. C |');
   assert.ok(issues.some(i => i.level === 'warn' && /nunca é tocada/.test(i.msg)));
+});
+
+test('último compasso antes da próxima seção/passada', () => {
+  const s = parseSong('[Intro] x2\n| C | G |\n[Verso]\n| Am | F |');
+  const tl = buildTimeline(s);
+  assert.equal(tl.length, 6);
+  assert.equal(nextSectionStep(tl, 0), null);
+  assert.equal(nextSectionStep(tl, 1), 2); // fim da 1ª passada da intro
+  assert.equal(nextSectionStep(tl, 2), null);
+  assert.equal(nextSectionStep(tl, 3), 4); // intro → verso
+  assert.equal(nextSectionStep(tl, 4), null);
+  assert.equal(nextSectionStep(tl, 5), null); // fim da música
+});
+
+test('visão do cantor marca o bloco de introdução', () => {
+  const s = parseSong('[Intro]\n| C | G |\n[Verso]\n| Am |\nvoz 1: oi');
+  const ev = lyricEvents(s, buildTimeline(s));
+  const intro = ev.find(e => e.kind === 'sec' && e.name === 'Intro');
+  assert.equal(intro.intro, true);
+  assert.equal(intro.bars, 2);
+  assert.equal(intro.lines, 0);
+  const verso = ev.find(e => e.kind === 'sec' && e.name === 'Verso');
+  assert.equal(verso.intro, false);
+  assert.deepEqual(ev.filter(e => e.kind === 'line').map(e => e.text), ['oi']);
 });

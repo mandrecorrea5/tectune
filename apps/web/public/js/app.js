@@ -6,7 +6,7 @@ import {
   keyChords, usedChords, setBarChords, addBarChord, insertBarAfter, appendBar, deleteBar, toggleRepeatStart, toggleRepeatEnd,
   setRepeatTimes, setBarEnding, setBarNote, setBarLyric, barLyric, appendSection,
   setMeta, renameSection, setSectionTimes, duplicateSection, moveSection, deleteSection,
-  barPlays, barLyricPasses, setBarLyricPass, songCols,
+  barPlays, barLyricPasses, setBarLyricPass, songCols, nextSectionStep,
 } from '/core/index.js';
 import { resolveCoverScale } from './cifra.js';
 
@@ -638,6 +638,71 @@ function updatePlayerUI(p) {
   $('pDone').hidden = p.mode !== 'done';
   $('pDoneNext').hidden = !hasNext;
   $('pDone').firstElementChild.textContent = hasNext ? `Fim da música · Próxima: ${parseSong(sl.songs[cur + 1].content).meta.title || 'Sem título'}` : 'Fim da música';
+  refreshHud();
+}
+/* ---------------- indicadores do palco: pulso do BPM e contagem regressiva ---------------- */
+let hudRaf = 0, hudBeat = '', hudCueKey = '', hudBpmKey = '';
+function startHud() { if (!hudRaf) hudRaf = requestAnimationFrame(hudTick); }
+function stopHud() { if (hudRaf) cancelAnimationFrame(hudRaf); hudRaf = 0; }
+function hudTick() { hudRaf = requestAnimationFrame(hudTick); syncHud(); }
+function flashHud(el) { if (!el) return; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+function syncHud() {
+  const pulseEl = $('pPulse'), bpmEl = $('pPulseBpm'), cueEl = $('pCue');
+  if (!pulseEl || !bpmEl || !cueEl) return;
+  const pulses = Math.max(1, player.pulse?.pulses || 4);
+  const countBeats = Math.max(1, player.song?.meter?.beats || pulses); // a contagem segue o numerador do compasso (6/8 conta 6, 2/2 conta 2…)
+  const active = player.mode === 'playing' || player.mode === 'count';
+  const paused = player.mode === 'paused';
+  const shownBpm = player.song ? Math.round(player.locked && player.remoteBpm ? player.remoteBpm : player.bpm) : null;
+  const bpmText = shownBpm == null ? '—' : String(shownBpm);
+  const bpmKey = `${bpmText}|${player.songBpm ? 'bpm' : 'sem'}|${player.pulse?.symbol || ''}`;
+  if (bpmKey !== hudBpmKey) {
+    hudBpmKey = bpmKey;
+    bpmEl.textContent = bpmText;
+    pulseEl.title = player.songBpm
+      ? `Pulso do andamento · ${player.pulse?.symbol || '♩'} = ${bpmText}`
+      : 'Pulso do andamento (sem BPM na cifra)';
+    pulseEl.setAttribute('aria-label', player.songBpm ? `Andamento ${bpmText} bpm` : 'Andamento sem BPM na cifra');
+  }
+  const beatMs = player.song ? player.barSec / pulses * 1000 : 500;
+  pulseEl.style.setProperty('--pulse', Math.max(90, Math.min(220, beatMs * 0.7)) + 'ms');
+  pulseEl.classList.toggle('on', active || paused);
+  pulseEl.classList.toggle('paused', paused && !active);
+
+  let key = '';
+  if (player.timeline?.length) {
+    if (player.mode === 'count') key = 'c' + player.countBeat;
+    else if (player.mode === 'playing' || paused) {
+      const st = player.step;
+      const frac = Math.max(0, Math.min(0.999999, player.pos - st));
+      key = st + ':' + Math.min(pulses - 1, Math.floor(frac * pulses));
+    }
+  }
+  if (active && key && key !== hudBeat) { hudBeat = key; flashHud(pulseEl); }
+  else if (!active) { hudBeat = ''; pulseEl.classList.remove('hit'); }
+
+  // contagem regressiva no último compasso antes de outra seção/passada
+  let next = null;
+  if (player.timeline?.length && (player.mode === 'playing' || paused)) next = nextSectionStep(player.timeline, player.step);
+  if (next == null) { if (!cueEl.hidden) cueEl.hidden = true; hudCueKey = ''; return; }
+  const st = player.step;
+  const frac = Math.max(0, Math.min(0.999999, player.pos - st));
+  const remaining = Math.max(1, countBeats - Math.min(countBeats - 1, Math.floor(frac * countBeats)));
+  const nextName = player.song.sections[player.timeline[next].sec]?.name || 'próxima estrofe';
+  const cueKey = next + ':' + remaining + ':' + nextName;
+  if (cueEl.hidden) cueEl.hidden = false;
+  if (cueKey !== hudCueKey) {
+    hudCueKey = cueKey;
+    $('pCueNext').textContent = nextName;
+    $('pCueNum').textContent = remaining;
+    $('pCueSub').textContent = remaining === 1 ? 'tempo' : 'tempos';
+    flashHud($('pCueNum'));
+  }
+}
+function refreshHud() {
+  syncHud();
+  if (isPalco() && (player.mode === 'playing' || player.mode === 'count')) startHud();
+  else stopHud();
 }
 function gotoSong(d) {
   if (!sl || player.locked) return;
@@ -652,6 +717,7 @@ function setPalco(on) {
   keepAwake(on); // no palco a tela não apaga
   if (on && document.body.dataset.view !== 'song') { document.body.dataset.view = 'song'; renderSongView(); }
   renderPreview();
+  refreshHud();
 }
 // tocar já abre o modo palco
 function playToggle() {

@@ -63,9 +63,26 @@ export function lyricsHTML(text) {
   }
   if (!ev.some(e => e.kind === 'line' && e.text)) h += '<p class="lyhint">Só as entradas da voz estão marcadas — a letra ainda não foi escrita.</p>';
   h += '<div class="lyrics">';
-  for (const e of ev) {
-    if (e.kind === 'sec') h += `<div class="ly lysec" data-k="${e.k}"><span class="pill">${esc((e.name || 'Seção').toUpperCase())}</span>${e.lines ? '' : `<span class="lyinst">instrumental · ${e.bars} ${e.bars === 1 ? 'compasso' : 'compassos'}</span>`}</div>`;
-    else h += `<div class="ly lyline${e.text ? '' : ' cue'}" data-k="${e.k}">${e.text ? esc(e.text) : '♪ entra a voz'}</div>`;
+  let entryNext = false;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.kind === 'sec') {
+      const nxt = ev.slice(i + 1).find(x => x.kind === 'sec' && x.lines > 0);
+      if (e.intro) {
+        const bars = `${e.bars} ${e.bars === 1 ? 'compasso' : 'compassos'}`;
+        const nextName = nxt?.name ? ` em <b>${esc(nxt.name)}</b>` : ' na próxima seção';
+        if (!e.lines) entryNext = true;
+        h += `<div class="ly lysec intro" data-k="${e.k}">
+          <div class="lyintrohead"><span class="pill">${esc((e.name || 'Intro').toUpperCase())}</span><span class="lyintrobars">${bars}</span></div>
+          <div class="lyintrofoot"><span class="lyinst">${e.lines ? 'vocalização' : 'instrumental'}</span>${e.lines ? '' : `<span class="lyenter">♪ a voz entra${nextName}</span>`}</div>
+        </div>`;
+      } else {
+        h += `<div class="ly lysec" data-k="${e.k}"><span class="pill">${esc((e.name || 'Seção').toUpperCase())}</span>${e.lines ? '' : `<span class="lyinst">instrumental · ${e.bars} ${e.bars === 1 ? 'compasso' : 'compassos'}</span>`}</div>`;
+      }
+    } else {
+      const entry = entryNext; entryNext = false;
+      h += `<div class="ly lyline${e.text ? '' : ' cue'}${entry ? ' entry' : ''}" data-k="${e.k}">${entry && e.text ? '<span class="lyentry">♪ entrada da voz</span>' : ''}${e.text ? esc(e.text) : '♪ entra a voz'}</div>`;
+    }
   }
   return h + '</div>';
 }
