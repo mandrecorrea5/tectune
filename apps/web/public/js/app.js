@@ -1,4 +1,4 @@
-import { parseSong, transposeText, sheetHTML, lyricsHTML, buildPdf, resolveScale, validateSong, esc, fmtDate, norm, viewOf } from './cifra.js';
+import { parseSong, transposeText, sheetHTML, lyricsHTML, buildPdf, resolveScale, validateSong, esc, fmtDate, norm, viewOf, figureIcon } from './cifra.js';
 import { Player } from './player.js';
 import { Live } from './live.js';
 import { offlineIsSaved, offlineList, offlineLoad, offlineSave, offlineRemove, offlineClearAll, offlineSession, offlineSaveSession } from './offline.js';
@@ -7,7 +7,8 @@ import {
   keyChords, usedChords, setBarChords, addBarChord, insertBarAfter, appendBar, deleteBar, toggleRepeatStart, toggleRepeatEnd,
   setRepeatTimes, setBarEnding, setBarNote, setBarLyric, barLyric, appendSection,
   setMeta, renameSection, setSectionTimes, duplicateSection, moveSection, deleteSection,
-  barPlays, barLyricPasses, setBarLyricPass, songCols, nextSectionStep, barHasLyric, placeBarLyric,
+  barPlays, barLyricPasses, setBarLyricPass, songCols, nextSectionStep, barHasLyric, placeBarLyric, FIGURE_NAMES,
+  scanMelody, barMelody, setBarMelody,
 } from '/core/index.js';
 import { resolveCoverScale } from './cifra.js';
 
@@ -970,20 +971,21 @@ function nextSel(sg, id) {
 function putChord(ch, { split = splitOn } = {}) {
   if (!isAdmin() || !curSong()) return;
   buzz();
+  const tok = withFig(ch); // figura escolhida na barra (C → C:8, - → -:8…); automática não mexe
   const text = curSong().content, sg = parseSong(text);
   if (!selBar) {
     const last = sg.sections.length - 1;
-    if (last < 0) { pendingChord = [ch]; openSectionDialog(); return; }
+    if (last < 0) { pendingChord = [tok]; openSectionDialog(); return; }
     selBar = '+' + last;
   }
   if (isNew()) {
     const si = secOf(selBar);
-    const r = appendBar(text, si, sg, [ch]);
+    const r = appendBar(text, si, sg, [tok]);
     applyEdit({ text: r.text, id: split ? r.id : '+' + si });
     return;
   }
-  if (split) { applyEdit(addBarChord(text, selBar, sg, ch)); return; }
-  const r = setBarChords(text, selBar, sg, [ch]);
+  if (split) { applyEdit(addBarChord(text, selBar, sg, tok)); return; }
+  const r = setBarChords(text, selBar, sg, [tok]);
   applyEdit({ text: r.text, id: nextSel(sg, selBar) });
 }
 function delBar() {
@@ -1015,7 +1017,7 @@ $('chordIn').addEventListener('keydown', e => {
     const join = joinNext; joinNext = false;
     if (!v) { if (e.key === 'Enter') { e.preventDefault(); moveSel(1); } return; }
     e.preventDefault();
-    const toks = v.split(/\s+/).map(normChord);
+    const toks = v.split(/\s+/).map(normChord).map(withFig);
     if (toks.length === 1 && join && selBar && !isNew()) { const sg = song(); const r = addBarChord(curSong().content, selBar, sg, toks[0]); applyEdit({ text: r.text, id: nextSel(sg, selBar) }); }
     else if (toks.length === 1) putChord(toks[0]);
     else if (isNew()) { const si = secOf(selBar); applyEdit({ text: appendBar(curSong().content, si, song(), toks).text, id: '+' + si }); }
@@ -1043,18 +1045,51 @@ function renderDock() {
 }
 $('dock').addEventListener('click', e => { const b = e.target.closest('.cchip[data-ch]'); if (b) putChord(b.dataset.ch); });
 
+/* ---------- figuras de duração dos acordes e pausas ---------- */
+// A figura escolhida vale para o próximo acorde/pausa: C → C:8, - → -:8. "Automática" mantém a
+// regra antiga (o compasso é dividido igualmente entre os acordes; / estende por mais um tempo).
+const FIG_UI = [
+  [1, 'Semibreve'], [2, 'Mínima'], [4, 'Semínima'],
+  [8, 'Colcheia'], [16, 'Semicolcheia'], [32, 'Fusa'],
+];
+let figSel = 0;
+const hasFigSuffix = t => /:\d{1,2}$/.test(t);
+function withFig(tok) {
+  if (!figSel || hasFigSuffix(tok)) return tok;
+  if (tok === '_' || tok === '%' || tok === '/' || tok === '.') return tok;
+  return `${tok}:${figSel}`;
+}
+function renderFigureUI() {
+  $('figPick').innerHTML = `<button type="button" class="figbtn${figSel ? '' : ' on'}" data-fig="0" aria-pressed="${!figSel}" title="Automática: o compasso é dividido igualmente entre os acordes"><span class="fg" aria-hidden="true">Auto</span><small>Automática</small></button>`
+    + FIG_UI.map(([f, n]) => `<button type="button" class="figbtn${figSel === f ? ' on' : ''}" data-fig="${f}" aria-pressed="${figSel === f}" title="${n}"><span class="fg" aria-hidden="true">${figureIcon(f)}</span><small>${n}</small></button>`).join('');
+  $('figRestPick').innerHTML = FIG_UI.map(([f, n]) => `<button type="button" class="figbtn restbtn" data-rest="${f}" aria-label="Pausa de ${n.toLowerCase()}" title="Pausa de ${n.toLowerCase()}"><span class="fg" aria-hidden="true">${figureIcon(f, true)}</span></button>`).join('');
+  $('figNow').textContent = figSel ? FIGURE_NAMES[figSel] : 'automática';
+  $('tRest').title = figSel ? `Pausa de ${FIGURE_NAMES[figSel]}` : 'Pausa de um tempo';
+  $('tRest').setAttribute('aria-label', figSel ? `Pausa de ${FIGURE_NAMES[figSel]}` : 'Pausa de um tempo');
+}
+$('figPick').addEventListener('click', e => { const b = e.target.closest('[data-fig]'); if (!b) return; figSel = +b.dataset.fig; renderFigureUI(); });
+$('figRestPick').addEventListener('click', e => {
+  const b = e.target.closest('[data-rest]'); if (!b) return;
+  figSel = +b.dataset.rest; renderFigureUI();
+  putChord('-');
+});
+renderFigureUI();
+
 /* inspetor do compasso */
 function renderInspector() {
   const s = curSong(); const where = $('barWhere'), beats = $('barBeats');
-  const fields = ['barChords', 'barLyric', 'barNote', 'barEnding', 'barTimes', 'barRepStart', 'barRepEnd', 'barDel'];
+  const fields = ['barChords', 'barLyric', 'barNote', 'barEnding', 'barTimes', 'barRepStart', 'barRepEnd', 'barDel',
+    'barMelody', 'melNote', 'melFig', 'melAdd', 'melRest', 'melUndo'];
   const off = v => fields.forEach(id => { $(id).disabled = v; });
   if (!s || !selBar) {
     where.textContent = s ? 'Toque num compasso' : '—';
     beats.style.setProperty('--n', 1);
+    beats.style.gridTemplateColumns = ''; beats.classList.remove('many');
     $('barPasses').hidden = true;
     beats.innerHTML = `<div class="empty">${s && isAdmin() ? 'Toque num compasso da cifra para editar. Ou digite um acorde direto: ele entra no fim.' : 'Toque num compasso para ver os detalhes.'}</div>`;
     fields.forEach(id => { if ($(id).tagName === 'INPUT' && $(id).type !== 'number') $(id).value = ''; });
     $('barRepStart').classList.remove('on'); $('barRepEnd').classList.remove('on');
+    renderMelodyEditor(null, null);
     off(true); return;
   }
   const sg = parseSong(s.content);
@@ -1062,28 +1097,39 @@ function renderInspector() {
   if (isNew()) {
     where.textContent = `${sec?.name || 'Seção'} · novo compasso`;
     beats.style.setProperty('--n', 1);
+    beats.style.gridTemplateColumns = ''; beats.classList.remove('many');
     beats.innerHTML = '<div class="empty">Escolha um acorde embaixo (ou digite) para criar o compasso.</div>';
     $('barPasses').hidden = true;
-    ['barChords', 'barLyric', 'barNote', 'barEnding'].forEach(id => { $(id).value = ''; });
+    ['barChords', 'barLyric', 'barNote', 'barEnding', 'barMelody'].forEach(id => { $(id).value = ''; });
+    renderMelodyEditor(null, null);
     off(true); return;
   }
   const bi = +selBar.split(':')[1]; const b = sec?.rows.flat()[bi];
   if (!b) { selBar = null; return renderInspector(); }
   off(false);
   where.textContent = `${sec.name || 'Seção'} · ${bi + 1}`;
-  const L = b.layout; const cells = [];
-  for (let k = 0; k < L.grid; k++) { const sp = L.spans.find(x => x.start === k); cells.push(sp ? (sp.tok === '_' ? '—' : sp.tok === '-' ? 'pausa' : sp.tok) : '·'); }
-  beats.style.setProperty('--n', Math.min(L.grid || 1, 6));
-  beats.innerHTML = (cells.length ? cells : ['—']).slice(0, 12).map((c, k) => `<div><small>tempo ${k + 1}</small><b>${esc(c)}</b></div>`).join('');
+  const L = b.layout;
+  const beatLabel = sp => {
+    const d = sp.len * sg.meter.beats / (L.grid || 1);
+    const f = sg.meter.unit / d;
+    return Number.isInteger(f) && FIGURE_NAMES[f] ? FIGURE_NAMES[f] : `${+d.toFixed(2)} tempos`;
+  };
+  beats.style.gridTemplateColumns = L.spans.length ? L.spans.map(sp => `${sp.len}fr`).join(' ') : '';
+  beats.classList.toggle('many', L.spans.length > 6);
+  beats.innerHTML = L.spans.length
+    ? L.spans.map(sp => `<div title="${esc(beatLabel(sp))}"><small>${esc(beatLabel(sp))}</small><b>${esc(sp.tok === '_' ? '—' : sp.tok === '-' ? 'pausa' : sp.tok)}</b></div>`).join('')
+    : '<div class="empty">Compasso sem acordes</div>';
   const ae = document.activeElement;
   const setv = (id, v) => { if (ae !== $(id)) $(id).value = v; };
   setv('barChords', b.tokens.filter(t => t !== '_').join(' '));
   setv('barLyric', barLyric(sg, selBar));
   setv('barNote', b.note || '');
   setv('barEnding', endingSpec(b.passes));
+  setv('barMelody', b.melody || '');
   $('barRepStart').classList.toggle('on', !!b.start); $('barRepEnd').classList.toggle('on', !!b.end);
   $('barTimes').disabled = !b.end; setv('barTimes', b.times || 2);
   $('barTimesL').style.opacity = b.end ? 1 : .4;
+  renderMelodyEditor(sg, b);
   renderPasses(sg);
 }
 /* ---------------- letra inteira: colar uma vez, depois apontar cada trecho no compasso ---------------- */
@@ -1297,6 +1343,93 @@ $('barPassFields').addEventListener('change', e => {
 });
 $('barPassFields').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-pass]')) { e.preventDefault(); e.target.blur(); } });
 
+/* ---------- melodia da frase: notas e pausas escritas na pauta ({A2 c2 e2 a2}) ---------- */
+// A pauta usa a notação ABC com L:1/8: A = colcheia, A2 = semínima, A4 = mínima, A8 = semibreve,
+// A/ = semicolcheia, A// = fusa; z no lugar de A é pausa. O editor visual só monta esses pedaços.
+const MEL_DUR = { 1: '8', 2: '4', 4: '2', 8: '', 16: '/', 32: '//' };
+const SOLFA = { C: 'Dó', D: 'Ré', E: 'Mi', F: 'Fá', G: 'Sol', A: 'Lá', B: 'Si' };
+let melOpen = false, melBar = null;
+(function fillMelodyOptions() {
+  let h = '';
+  for (const oct of [4, 5]) {
+    h += `<optgroup label="Oitava ${oct}">`;
+    for (const L of 'CDEFGAB') for (const acc of ['', '#', 'b']) {
+      const sign = acc === '#' ? '♯' : acc === 'b' ? '♭' : '';
+      h += `<option value="${L}${acc}${oct}">${SOLFA[L]}${sign} (${L}${sign}${oct})</option>`;
+    }
+    h += '</optgroup>';
+  }
+  $('melNote').innerHTML = h; $('melNote').value = 'C4';
+  $('melFig').innerHTML = FIG_UI.map(([f, n]) => `<option value="${f}">${n}</option>`).join('');
+  $('melFig').value = '4';
+})();
+function melToken(rest) {
+  const fig = +$('melFig').value || 4, dur = MEL_DUR[fig] ?? '';
+  if (rest) return 'z' + dur;
+  const m = String($('melNote').value).match(/^([A-G])([#b]?)(\d)$/); if (!m) return null;
+  const acc = m[2] === '#' ? '^' : m[2] === 'b' ? '_' : '';
+  const oct = +m[3];
+  const pitch = oct >= 5 ? m[1].toLowerCase() + "'".repeat(oct - 5) : m[1].toUpperCase() + ','.repeat(4 - oct);
+  return acc + pitch + dur;
+}
+function melodyTokens(b) { return String(b.melody || '').trim().split(/\s+/).filter(Boolean); }
+function updateMelody(fn) {
+  if (!selBar || isNew() || !curSong()) return;
+  const s = curSong(); const sg = parseSong(s.content);
+  const [si, bi] = selBar.split(':').map(Number);
+  const b = sg.sections[si]?.rows.flat()[bi]; if (!b) return;
+  const toks = melodyTokens(b); const out = fn(toks); if (out == null) return;
+  applyEdit(setBarMelody(s.content, selBar, sg, out.join(' ')));
+}
+function addMelody(rest) {
+  const tk = melToken(rest); if (!tk) return;
+  updateMelody(toks => [...toks, tk]);
+}
+$('melAdd').onclick = () => addMelody(false);
+$('melRest').onclick = () => addMelody(true);
+$('melUndo').onclick = () => updateMelody(toks => (toks.length ? toks.slice(0, -1) : null));
+$('melSeq').addEventListener('click', e => {
+  const b = e.target.closest('[data-mi]'); if (!b) return;
+  const i = +b.dataset.mi;
+  updateMelody(toks => { if (i < 0 || i >= toks.length) return null; toks.splice(i, 1); return toks; });
+});
+$('barMelody').addEventListener('change', () => {
+  if (!selBar || isNew() || !curSong()) return;
+  applyEdit(setBarMelody(curSong().content, selBar, parseSong(curSong().content), $('barMelody').value));
+});
+$('barMelody').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+$('melBox').addEventListener('toggle', () => { melOpen = $('melBox').open; });
+function melChipHTML(tok) {
+  const r = scanMelody(tok); const tk = r.tokens && r.tokens[0];
+  if (r.error || !tk) return `<b>${esc(tok)}</b>`;
+  const fig = 8 / tk.len;
+  const figName = Number.isInteger(fig) && FIGURE_NAMES[fig] ? FIGURE_NAMES[fig] : '';
+  if (tk.kind === 'rest') return `<b>pausa</b>${figName ? `<small>${figName}</small>` : ''}`;
+  const p = tk.pitches && tk.pitches[0];
+  if (!p) return `<b>${esc(tok)}</b>`;
+  const oct = (p.letter === p.letter.toUpperCase() ? 4 : 5) + (p.oct.match(/'/g) || []).length - (p.oct.match(/,/g) || []).length;
+  const acc = p.acc === '^' ? '♯' : p.acc === '_' ? '♭' : '';
+  return `<b>${SOLFA[p.letter.toUpperCase()] || p.letter}${acc}${oct}</b>${figName ? `<small>${figName}</small>` : ''}`;
+}
+function renderMelodyEditor(sg, b) {
+  if (!b) { melBar = null; melOpen = false; $('melBox').open = false; $('melSeq').innerHTML = ''; $('melHint').textContent = ''; $('melSum').textContent = ''; return; }
+  if (selBar !== melBar) { melBar = selBar; melOpen = !!String(b.melody || '').trim(); }
+  $('melBox').open = melOpen;
+  const toks = melodyTokens(b);
+  $('melSeq').innerHTML = toks.map((t, i) => `<button type="button" class="melchip" data-mi="${i}" title="Toque para apagar esta figura">${melChipHTML(t)}</button>`).join('');
+  $('melUndo').disabled = !toks.length;
+  $('melSum').textContent = toks.length ? `${toks.length} ${toks.length === 1 ? 'figura' : 'figuras'}` : '';
+  const h = $('melHint'); const fmtT = n => String(+(n * sg.meter.unit / 8).toFixed(2)).replace('.', ',');
+  let msg, bad = false;
+  if (b.mel) {
+    if (b.mel.error) { msg = b.mel.error; bad = true; }
+    else msg = `Frase: ${fmtT(b.mel.units)} de ${fmtT(b.mel.expected)} tempos`;
+  } else {
+    msg = `Monte a frase com Nota + Figura (ou + Pausa). O compasso ${sg.meter.label} comporta ${sg.meter.beats} ${sg.meter.unitName}.`;
+  }
+  h.textContent = msg; h.classList.toggle('err', bad);
+}
+
 /* estrutura da música */
 function renderStruct() {
   const s = curSong(); const list = $('structList'), bar = $('structBar');
@@ -1429,6 +1562,9 @@ function layoutStaff() {
         const w = c.getBoundingClientRect().width;
         if (w > 0) inner = Math.max(inner, (w + 0.6 * em) * g / (+sl.dataset.len || 1));
       });
+      // frase com notas: cada figura precisa de um espaço mínimo para não encostar na vizinha
+      const mn = bar.querySelectorAll('.melody .mnote').length + bar.querySelectorAll('.melody .mrest').length;
+      if (mn) inner = Math.max(inner, mn * 1.6 * em);
       const cs = getComputedStyle(bar);
       const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 3;
       return Math.max(inner + pad, 3.4 * em, W / 8);

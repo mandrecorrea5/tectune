@@ -3,6 +3,8 @@
 // quem prefere digitar vê exatamente o que o editor visual escreveu.
 // Os compassos são identificados como no parser: "seção:compasso" (ex.: "1:3").
 
+import { tokenName } from './figures.js';
+
 /* ---------- localizar o compasso no texto ---------- */
 const TIMES = /^:?\s*x\s*\d+$/i;
 
@@ -246,8 +248,9 @@ export function keyChords(key) {
 export function usedChords(song, exclude = [], max = 6) {
   const count = new Map();
   for (const s of song.sections) for (const b of s.rows.flat()) for (const t of b.tokens) {
-    if (!/^[A-G]/.test(t)) continue;
-    count.set(t, (count.get(t) || 0) + 1);
+    const name = tokenName(t); // "C:8" conta como C (a figura não é parte do acorde)
+    if (!/^[A-G]/.test(name)) continue;
+    count.set(name, (count.get(name) || 0) + 1);
   }
   const ex = new Set(exclude);
   return [...count].filter(([c]) => !ex.has(c)).sort((a, b) => b[1] - a[1]).slice(0, max).map(([c]) => c);
@@ -278,6 +281,20 @@ export function setBarLyricPass(text, id, song, lyric, pass) {
     lines.splice(last, 0, entry);
   }
   return { text: lines.join('\n'), id };
+}
+
+/* ---------- melodia da frase (notas ABC entre chavetas: {A2 c2 e2 a2}) ---------- */
+/** A frase com notas escrita no compasso (o conteúdo de {…}), ou ''. */
+export function barMelody(song, id) {
+  const [si, bi] = String(id).split(':').map(Number);
+  return song.sections[si]?.rows.flat()[bi]?.melody || '';
+}
+/** Escreve a frase com notas no compasso ({A2 c2 e2 a2}); vazio apaga a frase. */
+export function setBarMelody(text, id, song, melody) {
+  const [si, bi] = String(id).split(':').map(Number);
+  if (!song.sections[si]?.rows.flat()[bi]) return { text, id };
+  const v = String(melody ?? '').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+  return editSeg(text, id, song, p => { p.melody = v ? [`{${v}}`] : []; });
 }
 
 /* ---------- cabeçalho da música (título, artista, bpm, fórmula, observação) ---------- */

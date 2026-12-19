@@ -125,6 +125,26 @@ test('letra do compasso', () => {
   assert.equal(barLyric(parseSong(q.text), '0:0'), 'um');
 });
 
+test('frase com notas: escreve, lê, aceita pausas e figuras, e apaga', () => {
+  const r = E.setBarMelody(SONG, '1:0', parseSong(SONG), 'A2 c2 e2 a2');
+  assert.equal(E.barMelody(parseSong(r.text), '1:0'), 'A2 c2 e2 a2');
+  assert.equal(parseSong(r.text).sections[1].rows.flat()[0].mel.error, null);
+  assert.match(r.text, /\| G \{A2 c2 e2 a2\} \|/);
+  // semibreve, mínima, pausas e figuras menores preenchem o 4/4
+  for (const mel of ['A8', 'A4 z4', 'A z z z z z z z', 'C2 D2 E2 F2', 'A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/ A/']) {
+    const t = E.setBarMelody(SONG, '1:0', parseSong(SONG), mel).text;
+    const b = parseSong(t).sections[1].rows.flat()[0];
+    assert.equal(b.mel.error, null, mel);
+    assert.equal(b.mel.units, 8, mel);
+  }
+  const empty = E.setBarMelody(r.text, '1:0', parseSong(r.text), '');
+  assert.equal(E.barMelody(parseSong(empty.text), '1:0'), '');
+  assert.ok(!parseSong(empty.text).sections[1].rows.flat()[0].melody);
+  // bar sem acordes, só a frase
+  const only = E.setBarMelody('[A]\n| _ |', '0:0', parseSong('[A]\n| _ |'), 'C2 D2 E2 F2');
+  assert.equal(parseSong(only.text).sections[0].rows.flat()[0].mel.error, null);
+});
+
 test('nova seção', () => {
   const t = appendSection(SONG, 'Refrão');
   const s = parseSong(t);

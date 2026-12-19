@@ -24,6 +24,58 @@ test('pausa conta como tempo', () => {
   assert.deepEqual(b.layout.spans.map(x => [x.tok, x.len]), [['G', 2], ['-', 1], ['-', 1]]);
 });
 
+test('figuras de duração: mais de 4 acordes por compasso (colcheias e semicolcheias)', () => {
+  const s = parseSong('compasso: 4/4\n| C:8 D:8 E:8 F:8 G:8 A:8 B:8 C:8 |');
+  const b = s.sections[0].rows.flat()[0];
+  assert.equal(b.layout.error, null); assert.equal(b.layout.warn, null);
+  assert.equal(b.layout.grid, 8);
+  assert.deepEqual(b.layout.spans.map(x => [x.tok, x.start, x.len]), [['C', 0, 1], ['D', 1, 1], ['E', 2, 1], ['F', 3, 1], ['G', 4, 1], ['A', 5, 1], ['B', 6, 1], ['C', 7, 1]]);
+  assert.equal(validateSong('compasso: 4/4\n| C:8 D:8 E:8 F:8 G:8 A:8 B:8 C:8 |').length, 0);
+  assert.equal(parseSong('compasso: 4/4\n| C:16 D:16 E:16 F:16 G:16 A:16 B:16 C:16 D:16 E:16 F:16 G:16 A:16 B:16 C:16 D:16 |').sections[0].rows.flat()[0].layout.grid, 16);
+  // sem figuras continua sendo erro: 8 acordes não cabem em 4 tempos
+  assert.match(validateSong('compasso: 4/4\n| C D E F G A B C |')[0].msg, /8 tempos/);
+});
+
+test('figuras de duração: mistura mínima, semínima, colcheia e pausas', () => {
+  const s = parseSong('compasso: 4/4\n| C:2 D:4 E:8 F:8 |\n| -:8 -:8 C:2 C:4 |');
+  const [a, b] = s.sections[0].rows.flat();
+  assert.equal(a.layout.error, null);
+  assert.equal(a.layout.grid, 8);
+  assert.deepEqual(a.layout.spans.map(x => [x.tok, x.start, x.len]), [['C', 0, 4], ['D', 4, 2], ['E', 6, 1], ['F', 7, 1]]);
+  assert.equal(b.layout.error, null);
+  assert.deepEqual(b.layout.spans.map(x => [x.tok, x.start, x.len]), [['-', 0, 1], ['-', 1, 1], ['C', 2, 4], ['C', 6, 2]]);
+  assert.deepEqual(b.layout.spans.map(x => x.fig), [8, 8, 2, 4]);
+  assert.equal(validateSong('compasso: 4/4\n| C:2 D:4 E:8 F:8 |\n| -:8 -:8 C:2 C:4 |').length, 0);
+  // "/" estende a figura anterior pelo tempo da fórmula: C:2 / G = 3 tempos + 1 tempo
+  const c = parseSong('compasso: 4/4\n| C:2 / G |').sections[0].rows.flat()[0].layout;
+  assert.deepEqual(c.spans.map(x => [x.tok, x.start, x.len]), [['C', 0, 3], ['G', 3, 1]]);
+  assert.equal(c.warn, null);
+});
+
+test('figuras de duração: erros e avisos', () => {
+  const over = validateSong('compasso: 4/4\n| C:4 D:4 E:4 F:4 G:4 |');
+  assert.ok(over.some(i => i.level === 'error' && /5 tempos/.test(i.msg)));
+  const under = parseSong('compasso: 4/4\n| C:4 D:4 |').sections[0].rows.flat()[0];
+  assert.equal(under.layout.error, null);
+  assert.ok(under.layout.warn && /2 de 4 tempos/.test(under.layout.warn));
+  assert.deepEqual(under.layout.spans.map(x => [x.tok, x.start, x.len]), [['C', 0, 1], ['D', 1, 3]]);
+  const bad = validateSong('compasso: 4/4\n| C:3 D:3 |');
+  assert.ok(bad.some(i => /Figura ":3" não reconhecida/.test(i.msg)));
+});
+
+test('figuras de duração: transposição e acordes usados ignoram o sufixo', async () => {
+  const { transposeText, usedChords } = await import('../src/index.js');
+  assert.match(transposeText('tom: C\n| C:8 G:8 |', 2), /tom: D\n\| D:8 A:8 \|/);
+  assert.deepEqual(usedChords(parseSong('[A]\n| C:8 G:8 C:4 |')), ['C', 'G']);
+});
+
+test('frase com notas alarga o compasso na pauta', async () => {
+  const { staffBarWidth } = await import('../src/index.js');
+  const s = parseSong('compasso: 4/4\n| C |\n| C {C2 D2 E2 F2} |');
+  const [plain, phrase] = s.sections[0].rows.flat();
+  assert.ok(staffBarWidth(phrase) > staffBarWidth(plain));
+});
+
 test('roteiro: seção x2', () => {
   assert.deepEqual(order('[A] x2\n| C | G |\n[B]\n| F |'), ['0:0', '0:1', '0:0', '0:1', '1:0']);
 });

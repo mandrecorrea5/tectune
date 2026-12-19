@@ -243,6 +243,20 @@ details.help[open] summary::after{content:"▴"}
 .bartools .tool{font-family:var(--mono);min-width:46px}
 .times{flex-direction:row !important;align-items:center;gap:6px !important}
 .times input{width:58px !important;height:38px !important;padding:0 8px !important;font-family:var(--mono)}
+.melbox{border:1px solid var(--line);border-radius:10px;padding:0 10px 10px;background:var(--panel2)}
+.melbox summary{cursor:pointer;padding:10px 0;font-weight:700;font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:8px}
+.melbox summary .melsum{font-size:11.5px;font-weight:600;color:var(--muted)}
+.melbox[open] summary{margin-bottom:4px}
+.melbox label{margin-bottom:8px}
+.melbox select{height:40px;padding:0 8px;font-size:13px;width:100%}
+.melrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.melbtns{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.melbtns .tool{height:36px;padding:0 10px;font-size:12.5px}
+.melseq{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px}
+.melchip{height:34px;padding:0 8px;flex-direction:column;gap:0;border-radius:8px;border:1px solid #34302B;background:var(--panel);font-weight:700;min-width:40px}
+.melchip small{font-size:9.5px;font-weight:600;color:var(--muted)}
+.melchip:hover{border-color:var(--danger);color:var(--danger)}
+#melHint.err{color:var(--danger)}
 .ro-show{display:none;margin:0}
 body.readonly .ro-show{display:block}
 .structbar{display:flex;gap:3px;height:10px;border-radius:5px;overflow:hidden}
@@ -269,6 +283,17 @@ body.readonly .ro-show{display:block}
 .cchip:hover:not(:disabled){border-color:var(--accent);background:#2A221C}
 .cchip.used{border-style:dashed}
 .docksep{width:1px;height:40px;background:#34302B;margin:0 2px}
+.figpick{display:flex;gap:4px;align-items:stretch;flex-wrap:nowrap}
+.figbtn{height:46px;min-width:42px;padding:0 8px;border-radius:10px;border:1px solid #34302B;background:transparent;color:var(--ink2);display:inline-flex;flex-direction:column;gap:0;align-items:center;justify-content:center;line-height:1.05}
+.figbtn .fg{display:flex;align-items:center;justify-content:center;height:22px;font-size:13px;font-weight:800;line-height:1.05}
+.figbtn .fg svg{display:block;width:21px;height:24px}
+.figbtn small{font-size:9.5px;font-weight:700;letter-spacing:.02em;color:var(--muted)}
+.figbtn:hover:not(:disabled){border-color:var(--accent);background:#2A221C}
+.figbtn.on{background:var(--accentBg);border-color:var(--accent)}
+.figbtn.on small,.figbtn.on .fg{color:#FFB48A}
+.figbtn.restbtn{min-width:32px;padding:0 4px}
+.figrestlabel{font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+.dock.nosel .figbtn{opacity:.45}
 .chordin input{height:42px;width:220px;padding:0 12px;font-family:var(--mono);font-size:14px}
 .dockhint{font-size:12px;color:var(--muted)}
 body.code .dock,body.readonly .dock,body.palco .dock{display:none}
@@ -329,6 +354,11 @@ body.code .dock,body.readonly .dock,body.palco .dock{display:none}
 .txt{font-weight:700;font-size:calc(14px * var(--s));color:var(--muted)}
 .rest{display:inline-flex;font-size:calc(25px * var(--s));color:var(--ink);line-height:1}
 .rest svg{height:1.15em;width:auto;display:block;fill:currentColor;stroke:none}
+.rest.restf{display:inline-flex;align-items:center;justify-content:center}
+.beatsbox.many{gap:4px}
+.beatsbox.many div{padding:0 2px}
+.beatsbox.many small{font-size:8.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.beatsbox.many b{font-size:12px}
 .empty{color:var(--muted);font-size:15px;text-align:center;padding:60px 20px;line-height:1.6;border:1.5px dashed var(--line2);border-radius:16px}
 .empty code{font-family:var(--mono);color:var(--ink2)}
 .empty.startsec{display:flex;flex-direction:column;align-items:center;gap:10px;padding:44px 22px}
@@ -386,6 +416,25 @@ body.readonly .addbar,body.palco .addbar,body.code .addbar{display:none}
 .pauta .srow.withlyr{row-gap:calc(28px * var(--s));margin-bottom:calc(10px * var(--s))}
 .pauta .srow .bar{flex:0 0 25%;min-width:0}
 .pauta .addbar{min-height:0;height:40px;flex:0 0 auto;padding:0 14px;align-self:center}
+
+/* ---------- melodia da frase: bloco de pentagrama com as notas e pausas ---------- */
+.bar.withmel{flex-wrap:wrap;align-items:flex-start;padding-top:calc(5px * var(--s));padding-bottom:calc(5px * var(--s))}
+.bar.withmel .beats{flex:1 1 100%}
+.bar .melody{--msp:calc(8px * var(--s));position:relative;flex:0 0 100%;width:100%;height:calc(12 * var(--msp));margin-top:calc(4px * var(--s));color:var(--ink);
+  background:repeating-linear-gradient(to bottom,#4A453F 0 1px,transparent 1px var(--msp)) left calc(5 * var(--msp))/100% calc(4 * var(--msp)) no-repeat}
+.melody .mnote{position:absolute;width:0;height:0;color:var(--ink);pointer-events:none}
+.melody .mnote .nh{position:absolute;left:0;top:0;width:calc(1.5 * var(--msp));height:calc(1.02 * var(--msp));border-radius:50%;background:currentColor;transform:translate(-50%,-50%) rotate(-18deg);box-sizing:border-box}
+.melody .mnote.half .nh,.melody .mnote.whole .nh{background:transparent;border:calc(.16 * var(--msp)) solid currentColor}
+.melody .mnote .stem{position:absolute;left:calc(.55 * var(--msp));top:calc(-3.1 * var(--msp));width:calc(.13 * var(--msp));height:calc(3.1 * var(--msp));background:currentColor;border-radius:1px}
+.melody .mnote .flag{position:absolute;left:calc(.68 * var(--msp));width:calc(.8 * var(--msp));height:calc(.55 * var(--msp));border-top:calc(.18 * var(--msp)) solid currentColor;border-right:calc(.18 * var(--msp)) solid currentColor;border-radius:0 70% 0 0}
+.melody .mnote .macc{position:absolute;right:calc(.8 * var(--msp));top:0;transform:translateY(-50%);font-size:calc(1.7 * var(--msp));line-height:1;font-weight:700;white-space:nowrap}
+.melody .mledger{position:absolute;width:calc(2.1 * var(--msp));height:1px;background:#4A453F;transform:translate(-50%,-50%)}
+.melody .mrest{position:absolute;top:calc(7 * var(--msp));transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:calc(2.6 * var(--msp));height:calc(3.4 * var(--msp));color:var(--ink)}
+.melody .mrest svg{display:block;width:100%;height:100%}
+.pauta .bar.withmel{height:auto;min-height:0;align-items:flex-start;background:transparent !important;padding-top:0;padding-bottom:0}
+.pauta .bar.withmel .beats{flex:0 0 100%;align-self:flex-start;height:var(--staffH);min-height:0;background:var(--staff)}
+.pauta .bar.withmel .melody{margin-top:calc(2px * var(--s))}
+.pauta .bar.withmel.rs::before,.pauta .bar.withmel.re::after{top:calc(var(--staffH) / 2)}
 
 /* instrumento de quem entrou pelo link */
 body.inst-baixo .ch .bs{color:var(--accent);font-size:.95em;font-weight:800}
@@ -805,6 +854,8 @@ body:not([data-view="show"]) .fab,body.palco .fab{display:none !important}
   .chiprow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .chiprow::-webkit-scrollbar{display:none}
   .dockrow:first-child{flex-wrap:nowrap;overflow-x:auto}
+  .dockrow.figrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .dockrow.figrow::-webkit-scrollbar{display:none}
   .cchip{min-width:56px;height:50px}
   .dockrow:last-child{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .dockrow:last-child::-webkit-scrollbar{display:none}

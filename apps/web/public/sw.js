@@ -3,11 +3,11 @@
 // - Fontes, bibliotecas e ícones: cache primeiro (quase nunca mudam).
 // - API: só leituras do repertório, rede primeiro; sem conexão, a última resposta guardada.
 //   Separado por banda (x-band) e apagado ao sair da conta.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = `tectune-shell-${VERSION}`, STATIC = `tectune-static-${VERSION}`, API = 'tectune-api', OFFLINE = 'tectune-offline-v1';
 const SHELL_FILES = [
   '/', '/css/app.css', '/js/app.js', '/js/cifra.js', '/js/player.js', '/js/live.js', '/js/offline.js',
-  '/core/index.js', '/core/staff.js', '/core/edit.js', '/manifest.webmanifest', '/favicon.png',
+  '/core/index.js', '/core/staff.js', '/core/edit.js', '/core/figures.js', '/manifest.webmanifest', '/favicon.png',
 ];
 const STATIC_FILES = ['/vendor/jspdf.umd.min.js', '/vendor/qrcode.js', '/vendor/fonts/fonts.css', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 // leituras que valem a pena ter sem internet

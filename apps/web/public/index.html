@@ -245,6 +245,8 @@
               <tr><td>compasso: 6/8</td><td>Quantos tempos cabem em cada compasso: 4/4 = 4, 3/4 = 3, 6/8 = 6. Passou disso, é erro</td></tr>
               <tr><td>| C G |</td><td>Dois acordes: o compasso é dividido igualmente</td></tr>
               <tr><td>| C / / G |</td><td><b>/</b> = mais um tempo do acorde anterior</td></tr>
+              <tr><td>| C:8 D:8 E:8 F:8 |</td><td><b>Figura</b> depois de dois-pontos: <b>1</b> semibreve, <b>2</b> mínima, <b>4</b> semínima, <b>8</b> colcheia, <b>16</b> semicolcheia, <b>32</b> fusa. Sem figura vale o tempo da fórmula; com figuras menores cabe mais de um acorde por tempo (até 8 colcheias ou 16 semicolcheias num 4/4)</td></tr>
+              <tr><td>| -:8 -:8 C:2 |</td><td>Pausa com a mesma figura: <b>-:8</b> colcheia, <b>-:4</b> semínima, <b>-:1</b> semibreve… (também <b>pausa:8</b>)</td></tr>
               <tr><td>| % |</td><td>Repete o compasso anterior</td></tr>
               <tr><td>|: G | D :| x3</td><td>Ritornelo, com nº de vezes opcional</td></tr>
               <tr><td>| 1. C | 2. D |</td><td>Casa 1 / casa 2 (também <b>1-3.</b>, <b>1,2.</b>)</td></tr>
@@ -254,7 +256,7 @@
               <tr><td>colunas: 6</td><td>Compassos por linha nesta música (4, 6 ou 8)</td></tr>
               <tr><td>formato: pauta</td><td>Cifras dentro do pentagrama (botões <b>Caixas / Pauta</b>)</td></tr>
               <tr><td>voz 5: texto</td><td>Letra embaixo do compasso 5 da seção. <b>voz 1 [2]: texto</b> = só na 2ª vez do ritornelo</td></tr>
-              <tr><td>| Am {A2 c2 e2 a2} |</td><td>Frase com notas no compasso (notação ABC)</td></tr>
+              <tr><td>| Am {A2 c2 e2 a2} |</td><td>Frase com notas no pentagrama (ABC): <b>A</b> colcheia, <b>A2</b> semínima, <b>A4</b> mínima, <b>A8</b> semibreve, <b>A/</b> semicolcheia; <b>z</b> = pausa (z4, z2…). No editor visual, abra <b>Melodia da frase</b> no painel do compasso.</td></tr>
             </table>
           </details>
         </div>
@@ -289,6 +291,21 @@
               <label>Anotação<input id="barNote" autocomplete="off" placeholder="breque, só bateria…"></label>
               <label>Casa<input id="barEnding" autocomplete="off" inputmode="numeric" placeholder="1, 2, 1-3"></label>
             </div>
+            <details class="melbox" id="melBox">
+              <summary>Melodia da frase <span id="melSum" class="melsum"></span></summary>
+              <label>Notas (ABC)<input id="barMelody" autocomplete="off" spellcheck="false" placeholder="ex.: A2 c2 e2 a2"></label>
+              <div class="melrow">
+                <label>Nota<select id="melNote" aria-label="Nota da melodia"></select></label>
+                <label>Figura<select id="melFig" aria-label="Figura da nota"></select></label>
+              </div>
+              <div class="melbtns">
+                <button type="button" id="melAdd" class="tool" title="Acrescenta a nota escolhida à frase">+ Nota</button>
+                <button type="button" id="melRest" class="tool" title="Acrescenta uma pausa com a figura escolhida">+ Pausa</button>
+                <button type="button" id="melUndo" class="tool" title="Apaga a última nota ou pausa">Apagar última</button>
+              </div>
+              <div id="melSeq" class="melseq" aria-live="polite"></div>
+              <p class="hint" id="melHint"></p>
+            </details>
             <div class="bartools">
               <button type="button" id="barRepStart" class="tool" title="Início da repetição">|:</button>
               <button type="button" id="barRepEnd" class="tool" title="Fim da repetição">:|</button>
@@ -343,6 +360,13 @@
         <div id="dockKey" class="chiprow"></div>
         <span class="docksep" aria-hidden="true"></span>
         <div id="dockUsed" class="chiprow"></div>
+      </div>
+      <div class="dockrow figrow" aria-label="Figuras de duração">
+        <span class="docklabel">FIGURA<b id="figNow">automática</b></span>
+        <div id="figPick" class="figpick" role="group" aria-label="Figura (duração) dos próximos acordes"></div>
+        <span class="docksep" aria-hidden="true"></span>
+        <span class="figrestlabel">PAUSA</span>
+        <div id="figRestPick" class="figpick" role="group" aria-label="Inserir uma pausa com figura"></div>
       </div>
       <div class="dockrow">
         <button type="button" id="dockMore" class="tool phone-only" aria-label="Detalhes do compasso"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Compasso</button>

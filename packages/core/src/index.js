@@ -11,9 +11,11 @@ const META = { titulo: 'title', title: 'title', musica: 'title', artista: 'artis
   tom: 'key', key: 'key', bpm: 'bpm', andamento: 'bpm', compasso: 'time', formula: 'time', capo: 'capo',
   obs: 'notes', observacao: 'notes', observacoes: 'notes', notas: 'notes',
   formato: 'view', visual: 'view', visualizacao: 'view', notacao: 'view', colunas: 'cols' };
-import { melodyInfo, assignVocals, transposeMelody } from './staff.js';
+import { melodyInfo, assignVocals, transposeMelody, scanMelody } from './staff.js';
 import { setBarLyric, setBarLyricPass } from './edit.js';
+import { splitFigure, figureTicks, figureOfTicks, TICKS_PER_WHOLE } from './figures.js';
 export * from './staff.js';
+export * from './figures.js';
 /** Visualização da música: 'pauta' (cifras dentro do pentagrama) ou 'caixas' (padrão). */
 export const viewOf = song => (/^(pauta|partitura|pentagrama|staff)/.test(norm(song.meta.view || '')) ? 'pauta' : 'caixas');
 /** Compassos por linha da música (cabeçalho "colunas: 6"); sem isso, `fallback` (o antigo valor do show) ou 4. */
@@ -70,6 +72,9 @@ export function layoutBar(bar, meter) {
   const N = meter.beats, toks = bar.tokens, k = toks.length;
   const out = { grid: N, spans: [], error: null, warn: null };
   if (!k) return out;
+  // Com figuras explícitas (C:8, -:4…), a duração de cada figura manda no layout — inclusive
+  // quando há mais de um acorde por tempo (ex.: 8 colcheias num compasso 4/4).
+  if (toks.some(t => splitFigure(t).figure != null)) return layoutFigures(bar, meter);
   const oneEach = () => { out.grid = Math.max(k, 1); out.spans = toks.map((t, i) => ({ tok: t, start: i, len: 1 })); };
   if (toks.includes('%')) {
     if (k > 1) { out.error = 'O % (repetir compasso) deve ficar sozinho no compasso'; oneEach(); return out; }
@@ -98,6 +103,58 @@ export function layoutBar(bar, meter) {
     const ex = out.spans.map(s => [s.tok, ...Array(s.len - 1).fill('/')].join(' ')).join(' ');
     out.warn = `${k} acordes não dividem ${meter.label} igualmente; marque os tempos com /, ex.: | ${ex} |`;
   }
+  return out;
+}
+
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a || 1; }
+const qty = n => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2)).replace('.', ','));
+/** Layout de um compasso com figuras de duração explícitas (C:8, D:8, -:4…). */
+function layoutFigures(bar, meter) {
+  const N = meter.beats; const out = { grid: N, spans: [], error: null, warn: null };
+  const err = msg => { if (!out.error) out.error = msg; };
+  const beat = TICKS_PER_WHOLE / meter.unit; // uma figura da fórmula (semínima no 4/4, colcheia no 6/8)
+  const total = beat * N;
+  const bases = bar.tokens.map(t => splitFigure(t).tok);
+  if (bases.includes('%')) {
+    if (bases.length > 1) { out.error = 'O % (repetir compasso) deve ficar sozinho no compasso'; out.grid = Math.max(bases.length, 1); out.spans = bases.map((t, i) => ({ tok: t, start: i, len: 1 })); return out; }
+    out.spans = [{ tok: '%', start: 0, len: N }]; return out;
+  }
+  const events = [];
+  for (const raw of bar.tokens) {
+    const { tok, figure } = splitFigure(raw);
+    if (isCont(tok)) {
+      if (!events.length) { err('A barra "/" precisa de um acorde ou pausa antes'); continue; }
+      if (figure != null) err(`A figura ":${figure}" não vale para "/" — use depois de um acorde ou pausa`);
+      events[events.length - 1].ticks += beat;
+      continue;
+    }
+    let ticks = beat;
+    if (figure != null) {
+      const f = figureTicks(figure);
+      if (f == null) err(`Figura ":${figure}" não reconhecida — use 1 (semibreve), 2 (mínima), 4 (semínima), 8 (colcheia), 16 (semicolcheia) ou 32 (fusa)`);
+      else ticks = f;
+    }
+    events.push({ tok, ticks });
+  }
+  if (!events.length) return out;
+  let sum = events.reduce((a, e) => a + e.ticks, 0);
+  if (sum > total) {
+    err(`As figuras somam ${qty(sum / beat)} tempos, mas ${meter.label} comporta ${N} ${meter.unitName}`);
+  } else if (sum < total) {
+    events[events.length - 1].ticks += total - sum;
+    out.warn = `As figuras somam ${qty(sum / beat)} de ${N} tempos; a última figura foi estendida até o fim do compasso`;
+    sum = total;
+  }
+  // a grade usa a menor unidade que divide o tempo e todas as figuras (4/4: 1 = semínima, 2 = colcheia…)
+  let unit = beat;
+  for (const e of events) unit = gcd(unit, e.ticks);
+  out.grid = Math.max(Math.round(total / unit), Math.round(sum / unit));
+  let at = 0;
+  out.spans = events.map(e => {
+    const sp = { tok: e.tok, start: at / unit, len: e.ticks / unit, fig: figureOfTicks(e.ticks) };
+    at += e.ticks;
+    return sp;
+  });
   return out;
 }
 
@@ -453,9 +510,11 @@ export function tokenEm(tok) {
  * Largura natural do compasso na pauta (na unidade de `measure`): cada cifra cabe inteira no espaço dos
  * seus tempos. `gap` = folga em volta de cada cifra, `pad` = margens do compasso.
  */
-export function staffBarWidth(b, measure = tokenEm, { gap = 0.6, pad = 0.6, repeat = 0.7 } = {}) {
+export function staffBarWidth(b, measure = tokenEm, { gap = 0.6, pad = 0.6, repeat = 0.7, melodyGap = gap * 2.2 } = {}) {
   const L = b.layout; let inner = 0;
   for (const sp of L.spans) { const w = measure(sp.tok); if (w > 0) inner = Math.max(inner, (w + gap) * L.grid / sp.len); }
+  // uma frase com muitas notas precisa de espaço para as cabeças de nota não se encostarem
+  if (b.melody) { const n = scanMelody(b.melody).tokens.length; if (n) inner = Math.max(inner, n * melodyGap); }
   return inner + pad + (b.start ? repeat : 0) + (b.end ? repeat : 0);
 }
 /**

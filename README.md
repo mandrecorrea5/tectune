@@ -24,6 +24,10 @@
 - **Letra em compasso que repete**: ao encaixar a letra num compasso que toca várias vezes (ritornelo ou seção
   x2), o app pergunta se a letra é a mesma em todas as vezes. Se muda a cada vez, já preenche a 1ª, a 2ª…
   sozinho, sem precisar abrir a letra por passada.
+- **Figuras e melodia**: cada acorde ou pausa pode ter figura própria (`C:8` colcheia, `-:4` pausa de semínima;
+  1 semibreve, 2 mínima, 4 semínima, 8 colcheia, 16 semicolcheia, 32 fusa) — inclusive mais de 4 acordes por
+  compasso, como 8 colcheias num 4/4. No painel do compasso, **Melodia da frase** monta a frase com notas
+  (Dó, Ré…) e figuras e desenha as notas e pausas num pentagrama no modo Pauta e no PDF.
 - **Link do show (sem cadastro)**: o admin cria um link (com QR code) e manda pelo WhatsApp. Quem abre escolhe o
   instrumento e o nome, vê as cifras e acompanha o ao vivo. Só leitura. O link pode ser trocado ou desligado.
 - **App instalável (PWA)**: instala pela tela inicial do celular ou pelo navegador, abre em tela cheia e
