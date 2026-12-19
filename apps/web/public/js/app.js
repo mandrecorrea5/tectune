@@ -7,7 +7,7 @@ import {
   keyChords, usedChords, setBarChords, addBarChord, insertBarAfter, appendBar, deleteBar, toggleRepeatStart, toggleRepeatEnd,
   setRepeatTimes, setBarEnding, setBarNote, setBarLyric, barLyric, appendSection,
   setMeta, renameSection, setSectionTimes, duplicateSection, moveSection, deleteSection,
-  barPlays, barLyricPasses, setBarLyricPass, songCols, nextSectionStep,
+  barPlays, barLyricPasses, setBarLyricPass, songCols, nextSectionStep, barHasLyric, placeBarLyric,
 } from '/core/index.js';
 import { resolveCoverScale } from './cifra.js';
 
@@ -1143,30 +1143,42 @@ function armLyric(i) {
   lyrArmed = i; renderLyrics();
   if (i != null && document.body.classList.contains('code')) setMode('visual');
 }
+// compasso que repete: a letra é a mesma em todas as vezes ou muda em cada passada?
+let loopResolve = null, loopChoice = null;
+function askLyricLoop(text, plays) {
+  $('lyrLoopText').textContent = text;
+  $('lyrLoopInfo').textContent = `Este compasso toca ${plays} vezes. A letra é a mesma em todas?`;
+  loopChoice = null;
+  $('dlgLyricLoop').showModal();
+  return new Promise(resolve => { loopResolve = resolve; });
+}
+function answerLyricLoop(choice) { loopChoice = choice; $('dlgLyricLoop').close(); }
+$('lyrLoopSame').onclick = () => answerLyricLoop('same');
+$('lyrLoopEach').onclick = () => answerLyricLoop('each');
+$('dlgLyricLoop').addEventListener('close', () => { const done = loopResolve; loopResolve = null; if (done) done(loopChoice); });
 // toque no compasso com um trecho armado: a letra vai para ele e o próximo trecho já fica armado
 function placeArmed(e) {
   const b = e.target.closest('.bar[data-id]'); if (!b || isPalco()) return false;
   buzz();
   const s = curSong(); const items = lyricItems(s.lyrics); const it = items[lyrArmed]; if (!it) return false;
   const sg = parseSong(s.content);
-  // Loop: se o compasso já tem letra e toca mais de uma vez, adiciona como nova passada
-  const existingLyric = barLyric(sg, b.dataset.id);
-  const plays = barPlays(sg, b.dataset.id);
-  let r;
-  if (existingLyric && plays > 1) {
-    const passes = barLyricPasses(sg, b.dataset.id);
-    let nextPass = 2; // passada 1 é coberta pela letra principal
-    while (nextPass <= plays && passes[nextPass] != null) nextPass++;
-    if (nextPass > plays) { toast(`Todas as ${plays} passadas já têm letra`); return true; }
-    r = setBarLyricPass(s.content, b.dataset.id, sg, it.text, nextPass);
-  } else {
-    r = setBarLyric(s.content, b.dataset.id, sg, it.text);
-  }
-  const next = armNext(lyrArmed, parseSong(r.text), items);
-  lyrArmed = next;
-  applyEdit({ text: r.text, id: b.dataset.id });
-  if (next == null) toast('Letra toda encaixada');
+  const id = b.dataset.id, from = lyrArmed, plays = barPlays(sg, id);
+  // Loop: num compasso que toca mais de uma vez e ainda não tem letra, pergunta se a letra é a mesma
+  // em todas as vezes. "same" → letra geral (vale em todas); "each" → o app numera as passadas sozinho.
+  if (plays > 1 && !barHasLyric(sg, id)) {
+    askLyricLoop(it.text, plays).then(mode => { if (mode) putArmedLyric(id, it, from, mode); });
+  } else putArmedLyric(id, it, from, 'auto');
   return true;
+}
+function putArmedLyric(id, it, from, mode) {
+  const live = curSong(); if (!live) return;
+  const r = placeBarLyric(live.content, id, parseSong(live.content), it.text, { mode });
+  if (r.full) { toast(`Todas as ${r.plays} passadas já têm letra`); return; }
+  const next = armNext(from, parseSong(r.text), lyricItems(live.lyrics));
+  lyrArmed = next;
+  applyEdit({ text: r.text, id });
+  if (r.pass) toast(`Letra da ${r.pass}ª de ${r.plays} vezes`);
+  if (next == null) toast('Letra toda encaixada');
 }
 $('lyrList').addEventListener('click', e => { const b = e.target.closest('[data-ly]'); if (!b) return; const i = +b.dataset.ly; armLyric(lyrArmed === i ? null : i); });
 $('lyrSkip').onclick = () => { const s = curSong(); const items = lyricItems(s.lyrics); armLyric(armNext(lyrArmed, parseSong(s.content), items)); };

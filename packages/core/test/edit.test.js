@@ -193,6 +193,59 @@ test('letra por passada: lê, escreve e não mexe na letra geral', () => {
   assert.equal(E.barLyric(p, '1:0'), 'mudou'); assert.deepEqual(E.barLyricPasses(p, '1:0'), { 1: 'olá' });
 });
 
+test('letra em compasso que repete: mesma letra em todas ou uma passada por vez, sozinho', () => {
+  const T = 'título: X\n\n[Refrão] x2\n|: C | G :| x2\n';
+  let s = parseSong(T);
+  assert.equal(barPlays(s, '0:0'), 4);
+  assert.equal(E.barHasLyric(s, '0:0'), false);
+  assert.equal(E.nextLyricPass(s, '0:0'), 1);
+
+  // "sim, é a mesma letra": letra geral, vale nas 4 vezes
+  let r = E.placeBarLyric(T, '0:0', s, 'refrão', { mode: 'same' });
+  assert.equal(r.pass, null); assert.equal(r.plays, 4); assert.equal(r.full, false);
+  s = parseSong(r.text);
+  assert.equal(E.barLyric(s, '0:0'), 'refrão');
+  assert.deepEqual(E.barLyricPasses(s, '0:0'), {});
+  assert.equal(E.nextLyricPass(s, '0:0'), 2);
+  assert.deepEqual(E.lyricEvents(s, buildTimeline(s)).filter(e => e.kind === 'line').map(e => e.text), ['refrão', 'refrão', 'refrão', 'refrão']);
+  const outra = E.placeBarLyric(r.text, '0:0', s, 'outra vez', { mode: 'auto' });
+  assert.equal(outra.pass, 2, 'com letra geral, o próximo trecho vai para a 2ª passada');
+  assert.deepEqual(E.barLyricPasses(parseSong(outra.text), '0:0'), { 2: 'outra vez' });
+
+  // "não, muda a cada vez": 1ª, 2ª, 3ª e 4ª passadas entram sozinhas, sem letra geral
+  let t = T; s = parseSong(t);
+  for (let p = 1; p <= 4; p++) {
+    const x = E.placeBarLyric(t, '0:0', s, `vez ${p}`, { mode: 'each' });
+    assert.equal(x.pass, p); assert.equal(x.full, false);
+    t = x.text; s = parseSong(t);
+  }
+  assert.equal(E.barLyric(s, '0:0'), '');
+  assert.deepEqual(E.barLyricPasses(s, '0:0'), { 1: 'vez 1', 2: 'vez 2', 3: 'vez 3', 4: 'vez 4' });
+  assert.deepEqual(E.lyricEvents(s, buildTimeline(s)).filter(e => e.kind === 'line').map(e => e.text), ['vez 1', 'vez 2', 'vez 3', 'vez 4']);
+  const cheio = E.placeBarLyric(t, '0:0', s, 'sobra', { mode: 'each' });
+  assert.equal(cheio.full, true); assert.equal(cheio.text, t);
+});
+
+test('placeBarLyric auto: sem letra fica geral; com letra vai para a próxima passada livre', () => {
+  const T = '[R] x3\n| A | B |\nvoz 1 [2]: segunda\n';
+  let s = parseSong(T); let t = T;
+  assert.equal(E.barHasLyric(s, '0:0'), true, 'letra só de uma passada já conta');
+  assert.equal(E.nextLyricPass(s, '0:0'), 1, 'a 1ª passada ainda está livre');
+  let r = E.placeBarLyric(t, '0:0', s, 'primeira', { mode: 'auto' });
+  assert.equal(r.pass, 1); t = r.text; s = parseSong(t);
+  assert.deepEqual(E.barLyricPasses(s, '0:0'), { 1: 'primeira', 2: 'segunda' });
+  r = E.placeBarLyric(t, '0:0', s, 'terceira', { mode: 'auto' });
+  assert.equal(r.pass, 3); t = r.text; s = parseSong(t);
+  assert.equal(E.nextLyricPass(s, '0:0'), null);
+  assert.equal(E.placeBarLyric(t, '0:0', s, 'demais', { mode: 'auto' }).full, true);
+
+  const V = '[A]\n| C |\n';
+  const v = parseSong(V);
+  assert.equal(E.nextLyricPass(v, '0:0'), null, 'compasso que toca 1 vez não tem passada');
+  const g = E.placeBarLyric(V, '0:0', v, 'oi', { mode: 'auto' });
+  assert.equal(E.barLyric(parseSong(g.text), '0:0'), 'oi');
+});
+
 test('compassos por linha ficam na música', async () => {
   const { songCols, setMeta, validateSong: v } = await import('../src/index.js');
   const t = 'título: X\ntom: G\n\n[A]\n| G | D |';

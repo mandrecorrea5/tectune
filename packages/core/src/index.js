@@ -12,6 +12,7 @@ const META = { titulo: 'title', title: 'title', musica: 'title', artista: 'artis
   obs: 'notes', observacao: 'notes', observacoes: 'notes', notas: 'notes',
   formato: 'view', visual: 'view', visualizacao: 'view', notacao: 'view', colunas: 'cols' };
 import { melodyInfo, assignVocals, transposeMelody } from './staff.js';
+import { setBarLyric, setBarLyricPass } from './edit.js';
 export * from './staff.js';
 /** Visualização da música: 'pauta' (cifras dentro do pentagrama) ou 'caixas' (padrão). */
 export const viewOf = song => (/^(pauta|partitura|pentagrama|staff)/.test(norm(song.meta.view || '')) ? 'pauta' : 'caixas');
@@ -297,6 +298,51 @@ export function barPlays(song, id) {
   const s = song.sections[si]; if (!s) return 0;
   const flat = s.rows.flat(); if (!flat[bi]) return 0;
   return expandRepeats(flat).filter(i => i === bi).length * (s.times || 1);
+}
+
+/* ---------- letra num compasso que repete (ritornelo / seção x2) ---------- */
+/** O compasso já tem alguma letra — a geral ou alguma das passadas? */
+export function barHasLyric(song, id) {
+  const [si, bi] = String(id).split(':').map(Number);
+  const v = song.sections[si]?.rows.flat()[bi]?.voice;
+  return !!(v && (v.text || Object.keys(v.passes || {}).length));
+}
+
+/**
+ * Próxima passada livre do compasso (1..vezes que toca), ou null se todas já têm letra.
+ * A letra geral cobre a 1ª passada; as seguintes ficam para as "voz N [P]".
+ */
+export function nextLyricPass(song, id) {
+  const [si, bi] = String(id).split(':').map(Number);
+  const b = song.sections[si]?.rows.flat()[bi]; if (!b) return null;
+  const plays = barPlays(song, id); if (plays < 2) return null;
+  const v = b.voice || {}, ps = v.passes || {};
+  for (let p = 1; p <= plays; p++) {
+    if (p === 1 && v.text) continue;
+    if (ps[p] == null) return p;
+  }
+  return null;
+}
+
+/**
+ * Põe a letra num compasso respeitando as repetições.
+ *  - mode 'same': a mesma letra em todas as vezes (letra geral);
+ *  - mode 'each': a próxima passada livre (1ª, 2ª…) — para a letra mudar em cada vez;
+ *  - mode 'auto': 'same' se o compasso ainda não tem letra; senão 'each'.
+ * Devolve { text, id, pass, plays, full }: pass = passada preenchida (null na letra geral),
+ * full = todas as passadas já tinham letra e o texto ficou igual.
+ */
+export function placeBarLyric(text, id, song, lyric, { mode = 'auto' } = {}) {
+  const [si, bi] = String(id).split(':').map(Number);
+  if (!song.sections[si]?.rows.flat()[bi]) return { text, id, pass: null, plays: 0, full: false };
+  const plays = barPlays(song, id);
+  const use = mode === 'auto' ? (barHasLyric(song, id) ? 'each' : 'same') : mode;
+  if (use === 'each' && plays > 1) {
+    const pass = nextLyricPass(song, id);
+    if (pass == null) return { text, id, pass: null, plays, full: true };
+    return { ...setBarLyricPass(text, id, song, lyric, pass), pass, plays, full: false };
+  }
+  return { ...setBarLyric(text, id, song, lyric), pass: null, plays, full: false };
 }
 
 // Ordem de execução dos compassos de uma seção: ritornelos |: :| (xN) e casas 1./2.

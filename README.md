@@ -21,6 +21,9 @@
   ou digite o acorde e aperte Enter para pôr e avançar (espaço divide o compasso). Repetição, casas, anotação e
   letra ficam no painel do compasso. O modo **Código** mostra o mesmo texto de sempre: os dois editam a mesma cifra.
   ⌘Z desfaz; ← → andam pelos compassos; Delete apaga.
+- **Letra em compasso que repete**: ao encaixar a letra num compasso que toca várias vezes (ritornelo ou seção
+  x2), o app pergunta se a letra é a mesma em todas as vezes. Se muda a cada vez, já preenche a 1ª, a 2ª…
+  sozinho, sem precisar abrir a letra por passada.
 - **Link do show (sem cadastro)**: o admin cria um link (com QR code) e manda pelo WhatsApp. Quem abre escolhe o
   instrumento e o nome, vê as cifras e acompanha o ao vivo. Só leitura. O link pode ser trocado ou desligado.
 - **App instalável (PWA)**: instala pela tela inicial do celular ou pelo navegador, abre em tela cheia e

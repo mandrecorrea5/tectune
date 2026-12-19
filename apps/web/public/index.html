@@ -591,6 +591,18 @@
   </form>
 </dialog>
 
+<dialog id="dlgLyricLoop" aria-labelledby="lyrLoopH">
+  <h2 id="lyrLoopH">Essa letra repete?</h2>
+  <p class="muted" id="lyrLoopInfo"></p>
+  <p class="looptext" id="lyrLoopText"></p>
+  <p class="hint">Se ela muda a cada vez, o app preenche a 1ª, a 2ª… sozinho.</p>
+  <div class="dlg-actions"><span class="spacer"></span>
+    <button type="button" data-close>Cancelar</button>
+    <button type="button" id="lyrLoopEach">Não, muda a cada vez</button>
+    <button type="button" id="lyrLoopSame" class="accent">Sim, é a mesma letra</button>
+  </div>
+</dialog>
+
 <dialog id="dlgSection">
   <form id="formSection" method="dialog">
     <h2>Nova seção</h2>
